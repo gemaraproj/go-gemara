@@ -272,7 +272,7 @@ type ResultEntry struct {
 
 type Attachment struct {
 	Description *Message         `json:"description,omitempty"`
-	Location    ArtifactLocation `json:"location"`
+	Location    ArtifactLocation `json:"artifactLocation"`
 	Properties  map[string]any   `json:"properties,omitempty"`
 }
 
@@ -293,7 +293,7 @@ type PhysicalLocation struct {
 type ArtifactLocation struct {
 	URI         string         `json:"uri"`
 	URIBaseID   string         `json:"uriBaseId,omitempty"`
-	Index       int            `json:"index,omitempty"`
+	Index       *int           `json:"index,omitempty"`
 	Description *Message       `json:"description,omitempty"`
 	Properties  map[string]any `json:"properties,omitempty"`
 }
@@ -364,9 +364,6 @@ func buildAttachmentsFromEvidence(
 		if desc == "" {
 			desc = item.Source.Remarks
 		}
-		if desc != "" {
-			artLoc.Description = &Message{Text: desc}
-		}
 
 		var props map[string]any
 		if item.Id != "" {
@@ -411,7 +408,6 @@ func buildAttachmentsFromEvidence(
 			}
 			props["gemara/source-entry-id"] = item.Source.EntryId
 		}
-		artLoc.Properties = props
 
 		if uri != "" {
 			artifactKey := uri + "@" + item.Source.Digest
@@ -442,7 +438,7 @@ func buildAttachmentsFromEvidence(
 				*artifacts = append(*artifacts, art)
 				artifactIndexMap[artifactKey] = idx
 			}
-			artLoc.Index = idx
+			artLoc.Index = &idx
 		}
 
 		var descMsg *Message
