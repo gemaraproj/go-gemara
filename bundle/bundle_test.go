@@ -213,40 +213,59 @@ func TestBundle_Version(t *testing.T) {
 }
 
 func TestUnpack_MultipleSourcesError(t *testing.T) {
-	ctx := context.Background()
-	store := memory.New()
-
-	b := &Bundle{
-		Manifest: Manifest{BundleVersion: "1", GemaraVersion: "v1.0.0"},
-		Source:   File{Name: "a.yaml", Data: []byte("first")},
-		Imports:  []File{{Name: "b.yaml", Data: []byte("import")}},
+	tests := []struct {
+		name        string
+		sourceNames []string
+	}{
+		{name: "titled sources", sourceNames: []string{"a.yaml", "c.yaml"}},
+		// A layer without a title annotation has an empty name. The check
+		// must not depend on the name, or the second source silently
+		// replaces the first.
+		{name: "untitled sources", sourceNames: []string{"", ""}},
+		{name: "untitled then titled", sourceNames: []string{"", "c.yaml"}},
 	}
-	desc, err := Pack(ctx, store, b)
-	require.NoError(t, err)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			store := memory.New()
 
-	// Push a second artifact-role layer into the same manifest to
-	// simulate a bundle produced by an older multi-source format.
-	extraDesc, err := pushLayer(ctx, store, File{Name: "c.yaml", Data: []byte("second")}, roleArtifact)
-	require.NoError(t, err)
+			// Build the manifest by hand: Pack only ever writes one source
+			// and requires it to have a name.
+			var layers []ocispec.Descriptor
+			for i, name := range tt.sourceNames {
+				desc, err := pushLayer(ctx, store, File{Name: name, Data: []byte{byte('a' + i)}}, roleArtifact)
+				require.NoError(t, err)
+				layers = append(layers, desc)
+			}
+			importDesc, err := pushLayer(ctx, store, File{Name: "b.yaml", Data: []byte("import")}, roleImport)
+			require.NoError(t, err)
+			layers = append(layers, importDesc)
 
-	manifestData, err := fetchAll(ctx, store, desc)
-	require.NoError(t, err)
-	var ociManifest ocispec.Manifest
-	require.NoError(t, json.Unmarshal(manifestData, &ociManifest))
-	ociManifest.Layers = append(ociManifest.Layers, extraDesc)
+			configData := []byte(`{"bundle-version":"1","gemara-version":"v1.0.0"}`)
+			configDesc := descFromBytes(MediaTypeManifest, configData)
+			require.NoError(t, pushBlob(ctx, store, configDesc, configData))
 
-	modifiedManifest, err := json.Marshal(ociManifest)
-	require.NoError(t, err)
-	modifiedDesc := ocispec.Descriptor{
-		MediaType: ociManifest.MediaType,
-		Digest:    godigest.FromBytes(modifiedManifest),
-		Size:      int64(len(modifiedManifest)),
+			ociManifest := ocispec.Manifest{
+				MediaType:    ocispec.MediaTypeImageManifest,
+				ArtifactType: MediaTypeBundle,
+				Config:       configDesc,
+				Layers:       layers,
+			}
+			ociManifest.SchemaVersion = 2
+			manifestData, err := json.Marshal(ociManifest)
+			require.NoError(t, err)
+			manifestDesc := ocispec.Descriptor{
+				MediaType: ocispec.MediaTypeImageManifest,
+				Digest:    godigest.FromBytes(manifestData),
+				Size:      int64(len(manifestData)),
+			}
+			require.NoError(t, store.Push(ctx, manifestDesc, bytes.NewReader(manifestData)))
+			require.NoError(t, store.Tag(ctx, manifestDesc, "multi-source"))
+
+			_, err = Unpack(ctx, store, "multi-source")
+			assert.ErrorContains(t, err, "multiple source artifacts")
+		})
 	}
-	require.NoError(t, store.Push(ctx, modifiedDesc, bytes.NewReader(modifiedManifest)))
-	require.NoError(t, store.Tag(ctx, modifiedDesc, "multi-source"))
-
-	_, err = Unpack(ctx, store, "multi-source")
-	assert.ErrorContains(t, err, "multiple source artifacts")
 }
 
 func TestUnpack_BadRef(t *testing.T) {
