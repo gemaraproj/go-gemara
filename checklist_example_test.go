@@ -110,3 +110,29 @@ func ExamplePolicy_ToMarkdownChecklist() {
 	// - [ ] Test restore procedure from backup (monthly) [Plan: plan-backup-manual]
 	//     > **Evidence Required:** Restore test results and documentation
 }
+
+func ExamplePolicy_ToMarkdownChecklistForApplicability() {
+	catalog := &ControlCatalog{Controls: []Control{{
+		AssessmentRequirements: []AssessmentRequirement{
+			{Id: "AC-01.01", Applicability: []string{"production"}},
+		},
+	}}}
+	policy := &Policy{Adherence: Adherence{AssessmentPlans: []AssessmentPlan{{
+		RequirementId: "AC-01.01",
+		EvaluationMethods: []AcceptedMethod{
+			{Type: MethodIntent, Description: "Verify audit logging"},
+		},
+	}}}}
+
+	checklist, err := policy.ToMarkdownChecklistForApplicability(catalog, "production")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Print(checklist)
+
+	// Output:
+	// ## Assessment Requirement: AC-01.01
+	//
+	// - [ ] Verify audit logging
+}

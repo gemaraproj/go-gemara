@@ -162,3 +162,66 @@ func TestPolicy_ToMarkdownChecklist(t *testing.T) {
 		})
 	}
 }
+
+func TestPolicy_ToMarkdownChecklistForApplicability(t *testing.T) {
+	catalog := &ControlCatalog{Controls: []Control{{
+		AssessmentRequirements: []AssessmentRequirement{
+			{Id: "REQ-001", Applicability: []string{"production", "staging"}},
+			{Id: "REQ-002", Applicability: []string{"staging"}},
+		},
+	}}}
+	methods := []AcceptedMethod{{Type: MethodIntent, Description: "Review evidence"}}
+	policy := &Policy{
+		Title:    "Access Policy",
+		Metadata: Metadata{Id: "access-policy"},
+		Adherence: Adherence{AssessmentPlans: []AssessmentPlan{
+			{Id: "plan-production", RequirementId: "REQ-001", EvaluationMethods: methods},
+			{Id: "plan-staging", RequirementId: "REQ-002", EvaluationMethods: methods},
+		}},
+	}
+	fullChecklist, err := policy.ToMarkdownChecklist()
+	require.NoError(t, err)
+	const heading = "# Policy Checklist: Access Policy (access-policy)\n\n"
+	const matchingSection = "## Assessment Requirement: REQ-001\n\n- [ ] Review evidence [Plan: plan-production]\n"
+
+	tests := []struct {
+		name          string
+		catalog       *ControlCatalog
+		applicability string
+		want          string
+		wantError     string
+	}{
+		{
+			name:          "Matching filter",
+			catalog:       catalog,
+			applicability: "production",
+			want:          heading + matchingSection,
+		},
+		{
+			name:          "No matches",
+			catalog:       catalog,
+			applicability: "isolated",
+			want:          heading,
+		},
+		{
+			name: "Omitted filter",
+			want: fullChecklist,
+		},
+		{
+			name:          "Missing catalog",
+			applicability: "production",
+			wantError:     "control catalog is required",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := policy.ToMarkdownChecklistForApplicability(tt.catalog, tt.applicability)
+			if tt.wantError != "" {
+				require.ErrorContains(t, err, tt.wantError)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
