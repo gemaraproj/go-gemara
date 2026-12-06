@@ -181,16 +181,96 @@ func TestMappingDocumentToOSCAL_MultipleTargets(t *testing.T) {
 	}
 
 	result, err := MappingDocumentToOSCAL(doc)
-	assert.NoError(t, err)
-	assert.Len(t, result.Mappings.Maps, 2)
+	require.NoError(t, err)
 
-	m1 := result.Mappings.Maps[0]
-	assert.Len(t, m1.Targets, 2)
-	assert.Equal(t, "Covers access control\nCovers identity management\nBroad coverage", m1.Remarks)
+	// One map per target, each with its own rationale and the mapping's remarks.
+	require.Len(t, result.Mappings.Maps, 3)
+	want := []struct{ source, target, remarks string }{
+		{"AC-01", "CC-01", "Covers access control\n\nBroad coverage"},
+		{"AC-01", "CC-02", "Covers identity management\n\nBroad coverage"},
+		{"AC-02", "CC-03", ""},
+	}
+	for i, w := range want {
+		m := result.Mappings.Maps[i]
+		require.Len(t, m.Sources, 1)
+		require.Len(t, m.Targets, 1)
+		assert.Equal(t, w.source, m.Sources[0].IDRef)
+		assert.Equal(t, w.target, m.Targets[0].IDRef)
+		assert.Equal(t, w.remarks, m.Remarks)
+	}
+	assert.Equal(t, "superset-of", result.Mappings.Maps[1].Relationship)
+	assertValidMappingCollection(t, result)
+}
 
-	m2 := result.Mappings.Maps[1]
-	assert.Len(t, m2.Targets, 1)
-	assert.Empty(t, m2.Remarks)
+func TestMappingDocumentToOSCAL_TargetFields(t *testing.T) {
+	doc := newTestMappingDocument()
+	doc.Mappings[0].Relationship = gemara.RelSubsumes
+	doc.Mappings[0].Targets = []gemara.MappingTarget{
+		{
+			EntryId:         "CC-01",
+			Strength:        8,
+			ConfidenceLevel: gemara.High,
+			Applicability:   []string{"cloud", "on-premises"},
+			Rationale:       "Covers access control",
+			Remarks:         "Reviewed with the platform team",
+		},
+		{EntryId: "CC-02", Strength: 10, ConfidenceLevel: gemara.Low},
+		{EntryId: "CC-03", ConfidenceLevel: gemara.Undetermined},
+	}
+
+	result, err := MappingDocumentToOSCAL(doc)
+	require.NoError(t, err)
+	require.Len(t, result.Mappings.Maps, 3)
+
+	m := result.Mappings.Maps[0]
+	require.NotNil(t, m.ConfidenceScore)
+	assert.Equal(t, "high", m.ConfidenceScore.Category)
+	require.NotNil(t, m.Coverage)
+	assert.InDelta(t, 0.8, m.Coverage.TargetCoverage, 1e-9)
+	assert.Equal(t, "arbitrary", m.Coverage.GenerationMethod)
+	assert.Equal(t, "Covers access control", m.Remarks)
+	assert.Equal(t, "Reviewed with the platform team", m.Targets[0].Remarks)
+	require.NotNil(t, m.Targets[0].Props)
+	assert.Equal(t, []oscal12.Property{
+		{Name: "applicability", Value: "cloud", Ns: oscalUtils.GemaraNamespace},
+		{Name: "applicability", Value: "on-premises", Ns: oscalUtils.GemaraNamespace},
+	}, *m.Targets[0].Props)
+
+	m = result.Mappings.Maps[1]
+	assert.Equal(t, "low", m.ConfidenceScore.Category)
+	assert.InDelta(t, 1.0, m.Coverage.TargetCoverage, 1e-9)
+	assert.Nil(t, m.Targets[0].Props)
+
+	// Unset strength and an undetermined confidence leave both out.
+	m = result.Mappings.Maps[2]
+	assert.Nil(t, m.ConfidenceScore)
+	assert.Nil(t, m.Coverage)
+
+	assertValidMappingCollection(t, result)
+}
+
+func TestMappingDocumentToOSCAL_TargetErrors(t *testing.T) {
+	t.Run("strength out of range", func(t *testing.T) {
+		doc := newTestMappingDocument()
+		doc.Mappings[0].Targets[0].Strength = 11
+		_, err := MappingDocumentToOSCAL(doc)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `mapping "map-1" target "CC-01": strength 11 is outside 1-10`)
+	})
+	t.Run("only no-match mappings", func(t *testing.T) {
+		doc := newTestMappingDocument()
+		doc.Mappings = []gemara.Mapping{{Id: "map-1", Source: "AC-01", Relationship: gemara.RelNoMatch}}
+		_, err := MappingDocumentToOSCAL(doc)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "every mapping is no-match")
+	})
+	t.Run("no targets", func(t *testing.T) {
+		doc := newTestMappingDocument()
+		doc.Mappings[0].Targets = nil
+		_, err := MappingDocumentToOSCAL(doc)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `mapping "map-1" has no targets`)
+	})
 }
 
 func TestMappingDocumentToOSCAL_SourceGap(t *testing.T) {

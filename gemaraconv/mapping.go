@@ -245,44 +245,103 @@ func buildMappingMaps(doc gemara.MappingDocument, sourceType, targetType string)
 			return nil, fmt.Errorf("mapping %q: %w", m.Id, err)
 		}
 
-		targets := make([]oscal12.MappingItem, 0, len(m.Targets))
-		var rationales []string
+		if len(m.Targets) == 0 {
+			return nil, fmt.Errorf("mapping %q has no targets", m.Id)
+		}
+
+		// OSCAL keeps confidence and coverage on a map, while Gemara keeps
+		// them on each target, so each target gets a map of its own.
 		for _, t := range m.Targets {
-			targets = append(targets, oscal12.MappingItem{
-				IDRef: t.EntryId,
-				Type:  targetType,
-			})
-			if t.Rationale != "" {
-				rationales = append(rationales, t.Rationale)
+			coverage, err := mappingCoverage(t.Strength)
+			if err != nil {
+				return nil, fmt.Errorf("mapping %q target %q: %w", m.Id, t.EntryId, err)
 			}
-		}
-
-		remarks := strings.Join(rationales, "\n")
-		if m.Remarks != "" {
-			if remarks != "" {
-				remarks = remarks + "\n" + m.Remarks
-			} else {
-				remarks = m.Remarks
-			}
-		}
-
-		oscalMap := oscal12.Map{
-			UUID: uuid.NewUUID(),
-			Sources: []oscal12.MappingItem{
-				{
-					IDRef: m.Source,
-					Type:  sourceType,
+			maps = append(maps, oscal12.Map{
+				UUID: uuid.NewUUID(),
+				Sources: []oscal12.MappingItem{
+					{
+						IDRef: m.Source,
+						Type:  sourceType,
+					},
 				},
-			},
-			Targets:      targets,
-			Relationship: relationship,
-			Ns:           ns,
-			Remarks:      remarks,
+				Targets: []oscal12.MappingItem{
+					{
+						IDRef:   t.EntryId,
+						Type:    targetType,
+						Remarks: t.Remarks,
+						Props:   applicabilityProps(t.Applicability),
+					},
+				},
+				Relationship:    relationship,
+				Ns:              ns,
+				ConfidenceScore: mappingConfidenceScore(t.ConfidenceLevel),
+				Coverage:        coverage,
+				Remarks:         joinRemarks(t.Rationale, m.Remarks),
+			})
 		}
-
-		maps = append(maps, oscalMap)
+	}
+	if len(maps) == 0 {
+		return nil, fmt.Errorf("every mapping is no-match, and an OSCAL mapping needs at least one map")
 	}
 	return maps, nil
+}
+
+// mappingConfidenceScore converts a target's confidence level to an OSCAL
+// confidence-score category. Undetermined is also what an unset level reads
+// as, so it leaves the score out.
+func mappingConfidenceScore(level gemara.ConfidenceLevel) *oscal12.ConfidenceScore {
+	switch level {
+	case gemara.Low, gemara.Medium, gemara.High:
+		return &oscal12.ConfidenceScore{Category: strings.ToLower(level.String())}
+	default:
+		return nil
+	}
+}
+
+// mappingCoverage converts a target's strength, the author's 1-10 estimate of
+// how completely the source satisfies the target, to OSCAL's target coverage,
+// a fraction from 0 to 1. Strength is an estimate, so the generation method
+// is arbitrary. A strength of 0 is unset and leaves the coverage out.
+func mappingCoverage(strength int64) (*oscal12.Coverage, error) {
+	if strength == 0 {
+		return nil, nil
+	}
+	if strength < 1 || strength > 10 {
+		return nil, fmt.Errorf("strength %d is outside 1-10", strength)
+	}
+	return &oscal12.Coverage{
+		GenerationMethod: "arbitrary",
+		TargetCoverage:   float64(strength) / 10,
+	}, nil
+}
+
+// applicabilityProps records the contexts a target mapping holds in. OSCAL has
+// no field for them, so each is a Gemara property on the target.
+func applicabilityProps(applicability []string) *[]oscal12.Property {
+	if len(applicability) == 0 {
+		return nil
+	}
+	props := make([]oscal12.Property, 0, len(applicability))
+	for _, a := range applicability {
+		props = append(props, oscal12.Property{
+			Name:  "applicability",
+			Value: a,
+			Ns:    oscalUtils.GemaraNamespace,
+		})
+	}
+	return &props
+}
+
+// joinRemarks joins the non-empty remarks as separate paragraphs, since OSCAL
+// remarks are Markdown and a single newline would run them together.
+func joinRemarks(remarks ...string) string {
+	var paragraphs []string
+	for _, r := range remarks {
+		if r != "" {
+			paragraphs = append(paragraphs, r)
+		}
+	}
+	return strings.Join(paragraphs, "\n\n")
 }
 
 func buildSourceGapSummary(mappings []gemara.Mapping) *oscal12.GapSummary {
