@@ -9,6 +9,7 @@ import (
 	oscalValidation "github.com/defenseunicorns/go-oscal/src/pkg/validation"
 	oscal12 "github.com/defenseunicorns/go-oscal/src/types/oscal-1-2-2"
 	"github.com/gemaraproj/go-gemara"
+	oscalUtils "github.com/gemaraproj/go-gemara/internal/oscal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -108,32 +109,48 @@ func TestGemaraRelationshipToOSCAL(t *testing.T) {
 		name    string
 		rel     gemara.RelationshipType
 		want    string
+		wantNs  string
 		wantErr bool
 	}{
 		{name: "equivalent", rel: gemara.RelEquivalent, want: "equivalent-to"},
 		{name: "subsumes", rel: gemara.RelSubsumes, want: "superset-of"},
 		{name: "relates-to", rel: gemara.RelRelatesTo, want: "intersects-with"},
 		{name: "no-match", rel: gemara.RelNoMatch, want: "no-relationship"},
-		{name: "implements unsupported", rel: gemara.RelImplements, wantErr: true},
-		{name: "supports unsupported", rel: gemara.RelSupports, wantErr: true},
+		{name: "implements", rel: gemara.RelImplements, want: "implements", wantNs: oscalUtils.GemaraNamespace},
+		{name: "implemented-by", rel: gemara.RelImplementedBy, want: "implemented-by", wantNs: oscalUtils.GemaraNamespace},
+		{name: "supports", rel: gemara.RelSupports, want: "supports", wantNs: oscalUtils.GemaraNamespace},
+		{name: "supported-by", rel: gemara.RelSupportedBy, want: "supported-by", wantNs: oscalUtils.GemaraNamespace},
 		{name: "invalid", rel: gemara.InvalidRelationshipType, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := gemaraRelationshipToOSCAL(tt.rel)
+			got, ns, err := gemaraRelationshipToOSCAL(tt.rel)
 			if tt.wantErr {
 				assert.Error(t, err)
 				return
 			}
 			assert.NoError(t, err)
 			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.wantNs, ns)
 		})
 	}
 }
 
-func TestMappingDocumentToOSCAL_UnsupportedRelationship(t *testing.T) {
+func TestMappingDocumentToOSCAL_DirectionalRelationship(t *testing.T) {
 	doc := newTestMappingDocument()
 	doc.Mappings[0].Relationship = gemara.RelImplements
+
+	result, err := MappingDocumentToOSCAL(doc)
+	require.NoError(t, err)
+	m := result.Mappings.Maps[0]
+	assert.Equal(t, "implements", m.Relationship)
+	assert.Equal(t, oscalUtils.GemaraNamespace, m.Ns)
+	assertValidMappingCollection(t, result)
+}
+
+func TestMappingDocumentToOSCAL_InvalidRelationship(t *testing.T) {
+	doc := newTestMappingDocument()
+	doc.Mappings[0].Relationship = gemara.InvalidRelationshipType
 
 	_, err := MappingDocumentToOSCAL(doc)
 	assert.Error(t, err)

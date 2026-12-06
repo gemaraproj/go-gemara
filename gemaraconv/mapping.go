@@ -45,10 +45,7 @@ func inferMappingMethod(authorType gemara.EntityType) string {
 }
 
 // gemaraToOSCALRelationship maps Gemara relationship types to the set-theory
-// relationship tokens allowed by the OSCAL mapping model's "relationship" flag.
-// Only relationships with a well-defined set-theory meaning are convertible;
-// directional relationships (implements/supports and their inverses) have no
-// OSCAL equivalent and are rejected rather than emitted as invalid documents.
+// relationship tokens allowed by the OSCAL mapping model's "relationship" field.
 var gemaraToOSCALRelationship = map[gemara.RelationshipType]string{
 	gemara.RelEquivalent: "equivalent-to",
 	gemara.RelSubsumes:   "superset-of",
@@ -56,14 +53,28 @@ var gemaraToOSCALRelationship = map[gemara.RelationshipType]string{
 	gemara.RelNoMatch:    "no-relationship",
 }
 
-// gemaraRelationshipToOSCAL converts a Gemara relationship to its OSCAL mapping
-// relationship token, returning an error for relationships OSCAL cannot represent.
-func gemaraRelationshipToOSCAL(rel gemara.RelationshipType) (string, error) {
-	oscalRel, ok := gemaraToOSCALRelationship[rel]
-	if !ok {
-		return "", fmt.Errorf("relationship %q has no OSCAL mapping equivalent", rel.String())
+// gemaraDirectionalRelationships have no set-theory equivalent in OSCAL. A map
+// keeps their Gemara name as its relationship, with the map's ns set to the
+// Gemara namespace: OSCAL's ns qualifies the relationship value, so other
+// organizations can define relationships of their own.
+var gemaraDirectionalRelationships = map[gemara.RelationshipType]bool{
+	gemara.RelImplements:    true,
+	gemara.RelImplementedBy: true,
+	gemara.RelSupports:      true,
+	gemara.RelSupportedBy:   true,
+}
+
+// gemaraRelationshipToOSCAL converts a Gemara relationship to an OSCAL mapping
+// relationship token and the namespace that qualifies it. The namespace is
+// empty for OSCAL's own relationships.
+func gemaraRelationshipToOSCAL(rel gemara.RelationshipType) (relationship, ns string, err error) {
+	if oscalRel, ok := gemaraToOSCALRelationship[rel]; ok {
+		return oscalRel, "", nil
 	}
-	return oscalRel, nil
+	if gemaraDirectionalRelationships[rel] {
+		return rel.String(), oscalUtils.GemaraNamespace, nil
+	}
+	return "", "", fmt.Errorf("relationship %q has no OSCAL mapping equivalent", rel.String())
 }
 
 // oscalItemType returns the OSCAL mapping item type for a Gemara entry type.
@@ -229,7 +240,7 @@ func buildMappingMaps(doc gemara.MappingDocument, sourceType, targetType string)
 			continue
 		}
 
-		relationship, err := gemaraRelationshipToOSCAL(m.Relationship)
+		relationship, ns, err := gemaraRelationshipToOSCAL(m.Relationship)
 		if err != nil {
 			return nil, fmt.Errorf("mapping %q: %w", m.Id, err)
 		}
@@ -265,6 +276,7 @@ func buildMappingMaps(doc gemara.MappingDocument, sourceType, targetType string)
 			},
 			Targets:      targets,
 			Relationship: relationship,
+			Ns:           ns,
 			Remarks:      remarks,
 		}
 
