@@ -66,6 +66,21 @@ func gemaraRelationshipToOSCAL(rel gemara.RelationshipType) (string, error) {
 	return oscalRel, nil
 }
 
+// oscalItemType returns the OSCAL mapping item type for a Gemara entry type.
+// OSCAL mapping items can only be controls or statements. go-gemara converts
+// guidelines and assessment requirements to OSCAL controls, so they are
+// mapped as controls too. The other entry types have no OSCAL equivalent.
+func oscalItemType(t gemara.EntryType) (string, error) {
+	switch t {
+	case gemara.EntryTypeControl, gemara.EntryTypeAssessmentRequirement, gemara.EntryTypeGuideline:
+		return "control", nil
+	case gemara.EntryTypeStatement:
+		return "statement", nil
+	default:
+		return "", fmt.Errorf("OSCAL mapping items can only be controls or statements, so %s entries can't be converted", t.String())
+	}
+}
+
 // MappingDocumentToOSCAL converts a Gemara MappingDocument to an OSCAL MappingCollection.
 func MappingDocumentToOSCAL(doc gemara.MappingDocument, opts ...MappingOption) (oscal12.MappingCollection, error) {
 	options := defaultMappingOpts()
@@ -87,6 +102,16 @@ func MappingDocumentToOSCAL(doc gemara.MappingDocument, opts ...MappingOption) (
 		return oscal12.MappingCollection{}, fmt.Errorf("resolving target reference: %w", err)
 	}
 
+	sourceType, err := oscalItemType(doc.SourceReference.EntryType)
+	if err != nil {
+		return oscal12.MappingCollection{}, fmt.Errorf("source reference: %w", err)
+	}
+
+	targetType, err := oscalItemType(doc.TargetReference.EntryType)
+	if err != nil {
+		return oscal12.MappingCollection{}, fmt.Errorf("target reference: %w", err)
+	}
+
 	if options.reverseDoc != nil {
 		if err := validateReverseDocument(doc, *options.reverseDoc); err != nil {
 			return oscal12.MappingCollection{}, fmt.Errorf("reverse mapping document: %w", err)
@@ -94,7 +119,7 @@ func MappingDocumentToOSCAL(doc gemara.MappingDocument, opts ...MappingOption) (
 	}
 
 	metadata := buildMappingMetadata(doc)
-	maps, err := buildMappingMaps(doc)
+	maps, err := buildMappingMaps(doc, sourceType, targetType)
 	if err != nil {
 		return oscal12.MappingCollection{}, err
 	}
@@ -197,7 +222,7 @@ func buildMappingMetadata(doc gemara.MappingDocument) oscal12.Metadata {
 	return metadata
 }
 
-func buildMappingMaps(doc gemara.MappingDocument) ([]oscal12.Map, error) {
+func buildMappingMaps(doc gemara.MappingDocument, sourceType, targetType string) ([]oscal12.Map, error) {
 	maps := make([]oscal12.Map, 0, len(doc.Mappings))
 	for _, m := range doc.Mappings {
 		if m.Relationship == gemara.RelNoMatch {
@@ -214,7 +239,7 @@ func buildMappingMaps(doc gemara.MappingDocument) ([]oscal12.Map, error) {
 		for _, t := range m.Targets {
 			targets = append(targets, oscal12.MappingItem{
 				IDRef: t.EntryId,
-				Type:  strings.ToLower(doc.TargetReference.EntryType.String()),
+				Type:  targetType,
 			})
 			if t.Rationale != "" {
 				rationales = append(rationales, t.Rationale)
@@ -235,7 +260,7 @@ func buildMappingMaps(doc gemara.MappingDocument) ([]oscal12.Map, error) {
 			Sources: []oscal12.MappingItem{
 				{
 					IDRef: m.Source,
-					Type:  strings.ToLower(doc.SourceReference.EntryType.String()),
+					Type:  sourceType,
 				},
 			},
 			Targets:      targets,

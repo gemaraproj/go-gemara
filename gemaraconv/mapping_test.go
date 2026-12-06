@@ -407,3 +407,51 @@ func TestMappingDocumentToOSCAL_Basic(t *testing.T) {
 
 	assertValidMappingCollection(t, result)
 }
+
+func TestMappingDocumentToOSCAL_ItemTypes(t *testing.T) {
+	tests := []struct {
+		name      string
+		entryType gemara.EntryType
+		want      string
+		wantErr   string
+	}{
+		{name: "control", entryType: gemara.EntryTypeControl, want: "control"},
+		{name: "assessment requirement", entryType: gemara.EntryTypeAssessmentRequirement, want: "control"},
+		{name: "guideline", entryType: gemara.EntryTypeGuideline, want: "control"},
+		{name: "statement", entryType: gemara.EntryTypeStatement, want: "statement"},
+		{name: "threat", entryType: gemara.EntryTypeThreat, wantErr: "Threat entries can't be converted"},
+		{name: "vector", entryType: gemara.EntryTypeVector, wantErr: "Vector entries can't be converted"},
+		{name: "capability", entryType: gemara.EntryTypeCapability, wantErr: "Capability entries can't be converted"},
+		{name: "risk", entryType: gemara.EntryTypeRisk, wantErr: "Risk entries can't be converted"},
+		{name: "principle", entryType: gemara.EntryTypePrinciple, wantErr: "Principle entries can't be converted"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doc := newTestMappingDocument()
+			doc.SourceReference.EntryType = tt.entryType
+			doc.TargetReference.EntryType = tt.entryType
+
+			result, err := MappingDocumentToOSCAL(doc)
+			if tt.wantErr != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), "source reference")
+				assert.Contains(t, err.Error(), tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			m := result.Mappings.Maps[0]
+			assert.Equal(t, tt.want, m.Sources[0].Type)
+			assert.Equal(t, tt.want, m.Targets[0].Type)
+			assertValidMappingCollection(t, result)
+		})
+	}
+
+	t.Run("target threat", func(t *testing.T) {
+		doc := newTestMappingDocument()
+		doc.TargetReference.EntryType = gemara.EntryTypeThreat
+		_, err := MappingDocumentToOSCAL(doc)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "target reference")
+		assert.Contains(t, err.Error(), "Threat entries can't be converted")
+	})
+}
