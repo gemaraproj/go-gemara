@@ -17,6 +17,10 @@ import (
 // Gemara MappingDocuments are designed to capture functional relationships
 const matchingRationale = "functional"
 
+// The artifacts a MappingDocument maps between are all catalogs: OSCAL's
+// resource type names the kind of document, not the kind of entry in it.
+const mappingResourceType = "catalog"
+
 // Mapping provenance is always emitted as draft: Gemara has no field to
 // record review/approval state, so claiming anything else would be a
 // fabricated audit trail.
@@ -140,12 +144,14 @@ func MappingDocumentToOSCAL(doc gemara.MappingDocument, opts ...MappingOption) (
 	mapping := oscal12.Mapping{
 		UUID: uuid.NewUUIDWithSource(fmt.Sprintf("gemara:%s/mapping", docId)),
 		SourceResource: oscal12.MappingResourceReference{
-			Href: sourceRef.Url,
-			Type: strings.ToLower(doc.SourceReference.EntryType.String()),
+			Href:    sourceRef.Url,
+			Type:    mappingResourceType,
+			Remarks: doc.SourceReference.Remarks,
 		},
 		TargetResource: oscal12.MappingResourceReference{
-			Href: targetRef.Url,
-			Type: strings.ToLower(doc.TargetReference.EntryType.String()),
+			Href:    targetRef.Url,
+			Type:    mappingResourceType,
+			Remarks: doc.TargetReference.Remarks,
 		},
 		Maps:              maps,
 		MatchingRationale: matchingRationale,
@@ -162,7 +168,7 @@ func MappingDocumentToOSCAL(doc gemara.MappingDocument, opts ...MappingOption) (
 		Method:             method,
 		Status:             mappingStatusDraft,
 		MatchingRationale:  matchingRationale,
-		MappingDescription: doc.Remarks,
+		MappingDescription: mappingDescription(doc),
 	}
 
 	backMatter, err := buildMappingBackMatter(doc.Metadata.MappingReferences)
@@ -177,6 +183,17 @@ func MappingDocumentToOSCAL(doc gemara.MappingDocument, opts ...MappingOption) (
 		Provenance: provenance,
 		BackMatter: backMatter,
 	}, nil
+}
+
+// mappingDescription is the provenance's mapping-description, which OSCAL
+// requires. The document's remarks are prose about the mapping, and its
+// metadata description, the summary of its purpose and scope, is used when
+// there are none.
+func mappingDescription(doc gemara.MappingDocument) string {
+	if doc.Remarks != "" {
+		return doc.Remarks
+	}
+	return doc.Metadata.Description
 }
 
 func resolveMappingReference(refs []gemara.MappingReference, refId string) (gemara.MappingReference, error) {

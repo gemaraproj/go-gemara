@@ -483,9 +483,9 @@ func TestMappingDocumentToOSCAL_Basic(t *testing.T) {
 
 	// Source/target resources
 	assert.Equal(t, "https://example.com/source", result.Mappings.SourceResource.Href)
-	assert.Equal(t, "control", result.Mappings.SourceResource.Type)
+	assert.Equal(t, "catalog", result.Mappings.SourceResource.Type)
 	assert.Equal(t, "https://example.com/target", result.Mappings.TargetResource.Href)
-	assert.Equal(t, "control", result.Mappings.TargetResource.Type)
+	assert.Equal(t, "catalog", result.Mappings.TargetResource.Type)
 
 	// Maps
 	assert.Len(t, result.Mappings.Maps, 1)
@@ -638,4 +638,19 @@ func TestMappingDocumentToOSCAL_RepeatedReference(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "mapping reference source-ref is duplicated with a different title or url")
 	})
+}
+
+func TestMappingDocumentToOSCAL_ResourcesAndDescription(t *testing.T) {
+	doc := newTestMappingDocument()
+	doc.SourceReference.Remarks = "Only the 2026 edition"
+	doc.TargetReference.Remarks = "Draft framework"
+	doc.Remarks = ""
+	doc.Metadata.Description = "Maps the source catalog to the target catalog."
+
+	result, err := MappingDocumentToOSCAL(doc)
+	require.NoError(t, err)
+	assert.Equal(t, "Only the 2026 edition", result.Mappings.SourceResource.Remarks)
+	assert.Equal(t, "Draft framework", result.Mappings.TargetResource.Remarks)
+	assert.Equal(t, "Maps the source catalog to the target catalog.", result.Provenance.MappingDescription)
+	assertValidMappingCollection(t, result)
 }
