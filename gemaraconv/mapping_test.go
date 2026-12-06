@@ -3,12 +3,27 @@
 package gemaraconv
 
 import (
+	"encoding/json"
 	"testing"
 
+	oscalValidation "github.com/defenseunicorns/go-oscal/src/pkg/validation"
 	oscal12 "github.com/defenseunicorns/go-oscal/src/types/oscal-1-2-2"
 	"github.com/gemaraproj/go-gemara"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+// assertValidMappingCollection checks a collection against the OSCAL 1.2.2
+// JSON schema, which holds the allowed values for fields such as the
+// provenance method and the mapping item type.
+func assertValidMappingCollection(t *testing.T, collection oscal12.MappingCollection) {
+	t.Helper()
+	data, err := json.Marshal(oscal12.OscalModels{MappingCollection: &collection})
+	require.NoError(t, err)
+	validator, err := oscalValidation.NewValidatorDesiredVersion(data, oscal12.Version)
+	require.NoError(t, err)
+	require.NoError(t, validator.Validate())
+}
 
 func TestMappingOptionDefaults(t *testing.T) {
 	opts := defaultMappingOpts()
@@ -18,11 +33,11 @@ func TestMappingOptionDefaults(t *testing.T) {
 
 func TestMappingOptionOverrides(t *testing.T) {
 	opts := defaultMappingOpts()
-	WithAutomatedMethod()(&opts)
+	WithAutomationMethod()(&opts)
 	reverseDoc := gemara.MappingDocument{Title: "reverse"}
 	WithReverseMappingDocument(reverseDoc)(&opts)
 
-	assert.Equal(t, "automated", opts.methodOverride)
+	assert.Equal(t, "automation", opts.methodOverride)
 	assert.NotNil(t, opts.reverseDoc)
 	assert.Equal(t, "reverse", opts.reverseDoc.Title)
 }
@@ -34,8 +49,8 @@ func TestMappingOptionOverrides_AllMethods(t *testing.T) {
 		want string
 	}{
 		{name: "human", opt: WithHumanMethod(), want: "human"},
-		{name: "automated", opt: WithAutomatedMethod(), want: "automated"},
-		{name: "machine-assisted", opt: WithMachineAssistedMethod(), want: "machine-assisted"},
+		{name: "automation", opt: WithAutomationMethod(), want: "automation"},
+		{name: "hybrid", opt: WithHybridMethod(), want: "hybrid"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -244,10 +259,10 @@ func TestMappingDocumentToOSCAL_TargetGap(t *testing.T) {
 func TestMappingDocumentToOSCAL_ProvenanceMethodOverride(t *testing.T) {
 	doc := newTestMappingDocument()
 	doc.Metadata.Author.Type = gemara.Human
-	result, err := MappingDocumentToOSCAL(doc, WithAutomatedMethod())
+	result, err := MappingDocumentToOSCAL(doc, WithAutomationMethod())
 
 	assert.NoError(t, err)
-	assert.Equal(t, "automated", result.Provenance.Method)
+	assert.Equal(t, "automation", result.Provenance.Method)
 	assert.Equal(t, "draft", result.Provenance.Status)
 }
 
@@ -258,8 +273,8 @@ func TestMappingDocumentToOSCAL_ProvenanceMethodInference(t *testing.T) {
 		want       string
 	}{
 		{name: "human author", authorType: gemara.Human, want: "human"},
-		{name: "software author", authorType: gemara.Software, want: "automated"},
-		{name: "software-assisted author", authorType: gemara.SoftwareAssisted, want: "machine-assisted"},
+		{name: "software author", authorType: gemara.Software, want: "automation"},
+		{name: "software-assisted author", authorType: gemara.SoftwareAssisted, want: "hybrid"},
 		{name: "unset author type", authorType: gemara.InvalidEntityType, want: "human"},
 	}
 	for _, tt := range tests {
@@ -271,6 +286,7 @@ func TestMappingDocumentToOSCAL_ProvenanceMethodInference(t *testing.T) {
 			assert.NoError(t, err)
 			assert.Equal(t, tt.want, result.Provenance.Method)
 			assert.Equal(t, "draft", result.Provenance.Status)
+			assertValidMappingCollection(t, result)
 		})
 	}
 }
@@ -388,4 +404,6 @@ func TestMappingDocumentToOSCAL_Basic(t *testing.T) {
 	// BackMatter
 	assert.NotNil(t, result.BackMatter)
 	assert.Len(t, *result.BackMatter.Resources, 2)
+
+	assertValidMappingCollection(t, result)
 }

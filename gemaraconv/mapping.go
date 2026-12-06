@@ -21,13 +21,13 @@ const matchingRationale = "functional"
 // fabricated audit trail.
 const mappingStatusDraft = "draft"
 
-// Provenance method values, inferred from the MappingDocument author's
-// EntityType unless overridden via WithHumanMethod/WithAutomatedMethod/
-// WithMachineAssistedMethod.
+// Provenance method values, the only ones OSCAL allows. They are inferred
+// from the MappingDocument author's EntityType unless overridden via
+// WithHumanMethod/WithAutomationMethod/WithHybridMethod.
 const (
-	mappingMethodHuman           = "human"
-	mappingMethodAutomated       = "automated"
-	mappingMethodMachineAssisted = "machine-assisted"
+	mappingMethodHuman      = "human"
+	mappingMethodAutomation = "automation"
+	mappingMethodHybrid     = "hybrid"
 )
 
 // inferMappingMethod derives the provenance method from the MappingDocument
@@ -36,9 +36,9 @@ const (
 func inferMappingMethod(authorType gemara.EntityType) string {
 	switch authorType {
 	case gemara.Software:
-		return mappingMethodAutomated
+		return mappingMethodAutomation
 	case gemara.SoftwareAssisted:
-		return mappingMethodMachineAssisted
+		return mappingMethodHybrid
 	default:
 		return mappingMethodHuman
 	}

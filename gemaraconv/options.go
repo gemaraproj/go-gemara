@@ -237,20 +237,20 @@ func WithHumanMethod() MappingOption {
 	}
 }
 
-// WithAutomatedMethod pins the provenance method field to "automated",
+// WithAutomationMethod pins the provenance method field to "automation",
 // overriding inference from the MappingDocument's author type.
-func WithAutomatedMethod() MappingOption {
+func WithAutomationMethod() MappingOption {
 	return func(o *mappingOpts) {
-		o.methodOverride = mappingMethodAutomated
+		o.methodOverride = mappingMethodAutomation
 	}
 }
 
-// WithMachineAssistedMethod pins the provenance method field to
-// "machine-assisted", overriding inference from the MappingDocument's
-// author type.
-func WithMachineAssistedMethod() MappingOption {
+// WithHybridMethod pins the provenance method field to "hybrid", for a
+// mapping made by people with help from software, overriding inference from
+// the MappingDocument's author type.
+func WithHybridMethod() MappingOption {
 	return func(o *mappingOpts) {
-		o.methodOverride = mappingMethodMachineAssisted
+		o.methodOverride = mappingMethodHybrid
 	}
 }
 
