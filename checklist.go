@@ -62,6 +62,33 @@ func (p *Policy) ToMarkdownChecklist() (string, error) {
 	return buf.String(), nil
 }
 
+// ToMarkdownChecklistForApplicability renders plans for requirements in catalog
+// that match the given applicability group ID. Pass an empty applicability to
+// render the full checklist with or without a catalog.
+func (p *Policy) ToMarkdownChecklistForApplicability(catalog *ControlCatalog, applicability string) (string, error) {
+	if applicability == "" {
+		return p.ToMarkdownChecklist()
+	}
+	if catalog == nil {
+		return "", fmt.Errorf("control catalog is required to filter the checklist by applicability %q", applicability)
+	}
+
+	requirements := catalog.Sugar().GetRequirementForApplicability(applicability)
+	matchingIDs := make(map[string]struct{}, len(requirements))
+	for _, requirement := range requirements {
+		matchingIDs[requirement.Id] = struct{}{}
+	}
+
+	filtered := *p
+	filtered.Adherence.AssessmentPlans = nil
+	for _, plan := range p.Adherence.AssessmentPlans {
+		if _, matches := matchingIDs[plan.RequirementId]; matches {
+			filtered.Adherence.AssessmentPlans = append(filtered.Adherence.AssessmentPlans, plan)
+		}
+	}
+	return filtered.ToMarkdownChecklist()
+}
+
 // toChecklist converts a Policy into a structured Checklist.
 func (p *Policy) toChecklist() (Checklist, error) {
 	checklist := Checklist{}
