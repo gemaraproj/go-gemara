@@ -4,6 +4,7 @@ package gemaraconv
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -135,8 +136,9 @@ func MappingDocumentToOSCAL(doc gemara.MappingDocument, opts ...MappingOption) (
 		return oscal12.MappingCollection{}, err
 	}
 
+	docId := url.PathEscape(doc.Metadata.Id)
 	mapping := oscal12.Mapping{
-		UUID: uuid.NewUUID(),
+		UUID: uuid.NewUUIDWithSource(fmt.Sprintf("gemara:%s/mapping", docId)),
 		SourceResource: oscal12.MappingResourceReference{
 			Href: sourceRef.Url,
 			Type: strings.ToLower(doc.SourceReference.EntryType.String()),
@@ -147,8 +149,8 @@ func MappingDocumentToOSCAL(doc gemara.MappingDocument, opts ...MappingOption) (
 		},
 		Maps:              maps,
 		MatchingRationale: matchingRationale,
-		SourceGapSummary:  buildSourceGapSummary(doc.Mappings),
-		TargetGapSummary:  buildTargetGapSummary(options.reverseDoc),
+		SourceGapSummary:  buildGapSummary(doc.Mappings, fmt.Sprintf("gemara:%s/source-gap-summary", docId)),
+		TargetGapSummary:  buildTargetGapSummary(options.reverseDoc, fmt.Sprintf("gemara:%s/target-gap-summary", docId)),
 	}
 
 	method := options.methodOverride
@@ -163,12 +165,17 @@ func MappingDocumentToOSCAL(doc gemara.MappingDocument, opts ...MappingOption) (
 		MappingDescription: doc.Remarks,
 	}
 
+	backMatter, err := buildMappingBackMatter(doc.Metadata.MappingReferences)
+	if err != nil {
+		return oscal12.MappingCollection{}, err
+	}
+
 	return oscal12.MappingCollection{
-		UUID:       uuid.NewUUID(),
+		UUID:       uuid.NewUUIDWithSource(fmt.Sprintf("gemara:%s/%s/mapping-collection", docId, url.PathEscape(metadata.Version))),
 		Metadata:   metadata,
 		Mappings:   mapping,
 		Provenance: provenance,
-		BackMatter: buildMappingBackMatter(doc.Metadata.MappingReferences),
+		BackMatter: backMatter,
 	}, nil
 }
 
@@ -195,17 +202,12 @@ func validateReverseDocument(forward, reverse gemara.MappingDocument) error {
 
 func buildMappingMetadata(doc gemara.MappingDocument) oscal12.Metadata {
 	now := time.Now()
-	version := doc.Metadata.Version
-	if version == "" {
-		version = oscalUtils.DefaultOSCALVersion
-	}
-
 	published := oscalUtils.GetTime(string(doc.Metadata.Date))
 
 	metadata := oscal12.Metadata{
 		Title:        doc.Title,
 		OscalVersion: oscal12.Version,
-		Version:      version,
+		Version:      defaultVersion(doc.Metadata.Version),
 		Published:    published,
 		LastModified: now,
 	}
@@ -217,8 +219,8 @@ func buildMappingMetadata(doc gemara.MappingDocument) oscal12.Metadata {
 			Title:       "Author",
 		}
 		author := oscal12.Party{
-			UUID: uuid.NewUUID(),
-			Type: "person",
+			UUID: uuid.NewUUIDWithSource(partyUUIDSource(doc.Metadata.Author)),
+			Type: mapPartyType(doc.Metadata.Author.Type),
 			Name: doc.Metadata.Author.Name,
 		}
 		responsibleParty := oscal12.ResponsibleParty{
@@ -235,6 +237,9 @@ func buildMappingMetadata(doc gemara.MappingDocument) oscal12.Metadata {
 
 func buildMappingMaps(doc gemara.MappingDocument, sourceType, targetType string) ([]oscal12.Map, error) {
 	maps := make([]oscal12.Map, 0, len(doc.Mappings))
+	// A map's UUID comes from its mapping id and target entry id, so a pair
+	// that repeats would give two maps the same UUID.
+	seen := map[string]bool{}
 	for _, m := range doc.Mappings {
 		if m.Relationship == gemara.RelNoMatch {
 			continue
@@ -256,8 +261,14 @@ func buildMappingMaps(doc gemara.MappingDocument, sourceType, targetType string)
 			if err != nil {
 				return nil, fmt.Errorf("mapping %q target %q: %w", m.Id, t.EntryId, err)
 			}
+			source := fmt.Sprintf("gemara:%s/mapping=%s/target=%s/map",
+				url.PathEscape(doc.Metadata.Id), url.PathEscape(m.Id), url.PathEscape(t.EntryId))
+			if seen[source] {
+				return nil, fmt.Errorf("mapping %q target %q appears more than once", m.Id, t.EntryId)
+			}
+			seen[source] = true
 			maps = append(maps, oscal12.Map{
-				UUID: uuid.NewUUID(),
+				UUID: uuid.NewUUIDWithSource(source),
 				Sources: []oscal12.MappingItem{
 					{
 						IDRef: m.Source,
@@ -344,7 +355,9 @@ func joinRemarks(remarks ...string) string {
 	return strings.Join(paragraphs, "\n\n")
 }
 
-func buildSourceGapSummary(mappings []gemara.Mapping) *oscal12.GapSummary {
+// buildGapSummary lists the sources of the no-match mappings. uuidSource is
+// the source of the summary's deterministic UUID.
+func buildGapSummary(mappings []gemara.Mapping, uuidSource string) *oscal12.GapSummary {
 	var unmappedIds []string
 	for _, m := range mappings {
 		if m.Relationship == gemara.RelNoMatch {
@@ -355,28 +368,40 @@ func buildSourceGapSummary(mappings []gemara.Mapping) *oscal12.GapSummary {
 		return nil
 	}
 	return &oscal12.GapSummary{
-		UUID: uuid.NewUUID(),
+		UUID: uuid.NewUUIDWithSource(uuidSource),
 		UnmappedControls: []oscal12.SelectControlById{
 			{WithIds: &unmappedIds},
 		},
 	}
 }
 
-func buildTargetGapSummary(reverseDoc *gemara.MappingDocument) *oscal12.GapSummary {
+func buildTargetGapSummary(reverseDoc *gemara.MappingDocument, uuidSource string) *oscal12.GapSummary {
 	if reverseDoc == nil {
 		return nil
 	}
-	return buildSourceGapSummary(reverseDoc.Mappings)
+	return buildGapSummary(reverseDoc.Mappings, uuidSource)
 }
 
-func buildMappingBackMatter(refs []gemara.MappingReference) *oscal12.BackMatter {
-	if len(refs) == 0 {
-		return nil
-	}
+// buildMappingBackMatter writes a back-matter resource per mapping reference.
+// A resource's UUID comes from the reference id, so, as in the guidance
+// conversion, a reference without an id is skipped, an exact repeat is
+// written once, and an id repeated with a different title or URL fails.
+func buildMappingBackMatter(refs []gemara.MappingReference) (*oscal12.BackMatter, error) {
 	var resources []oscal12.Resource
+	kept := make(map[string]gemara.MappingReference, len(refs))
 	for _, ref := range refs {
+		if ref.Id == "" {
+			continue
+		}
+		if first, exists := kept[ref.Id]; exists {
+			if ref.Title != first.Title || ref.Url != first.Url {
+				return nil, fmt.Errorf("mapping reference %s is duplicated with a different title or url", ref.Id)
+			}
+			continue
+		}
+		kept[ref.Id] = ref
 		resource := oscal12.Resource{
-			UUID:        uuid.NewUUID(),
+			UUID:        uuid.NewUUIDWithSource(fmt.Sprintf("gemara:%s/resource", url.PathEscape(ref.Id))),
 			Title:       ref.Title,
 			Description: ref.Description,
 			Props: &[]oscal12.Property{
@@ -395,5 +420,8 @@ func buildMappingBackMatter(refs []gemara.MappingReference) *oscal12.BackMatter 
 		}
 		resources = append(resources, resource)
 	}
-	return &oscal12.BackMatter{Resources: &resources}
+	if len(resources) == 0 {
+		return nil, nil
+	}
+	return &oscal12.BackMatter{Resources: &resources}, nil
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/defenseunicorns/go-oscal/src/pkg/uuid"
 	oscalValidation "github.com/defenseunicorns/go-oscal/src/pkg/validation"
 	oscal12 "github.com/defenseunicorns/go-oscal/src/types/oscal-1-2-2"
 	"github.com/gemaraproj/go-gemara"
@@ -550,5 +551,91 @@ func TestMappingDocumentToOSCAL_ItemTypes(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "target reference")
 		assert.Contains(t, err.Error(), "Threat entries can't be converted")
+	})
+}
+
+func TestMappingDocumentToOSCAL_DeterministicUUIDs(t *testing.T) {
+	doc := newTestMappingDocument()
+	doc.Metadata.Author = gemara.Actor{Id: "test-author", Name: "Test Author", Type: gemara.Software}
+	doc.Mappings = append(doc.Mappings,
+		gemara.Mapping{
+			Id:           "map-2",
+			Source:       "AC-02",
+			Relationship: gemara.RelSubsumes,
+			Targets:      []gemara.MappingTarget{{EntryId: "CC-02"}, {EntryId: "CC-03"}},
+		},
+		gemara.Mapping{Id: "map-3", Source: "AC-03", Relationship: gemara.RelNoMatch},
+	)
+	reverse := gemara.MappingDocument{
+		SourceReference: doc.TargetReference,
+		TargetReference: doc.SourceReference,
+		Mappings:        []gemara.Mapping{{Id: "rev-1", Source: "CC-99", Relationship: gemara.RelNoMatch}},
+	}
+
+	first, err := MappingDocumentToOSCAL(doc, WithReverseMappingDocument(reverse))
+	require.NoError(t, err)
+	second, err := MappingDocumentToOSCAL(doc, WithReverseMappingDocument(reverse))
+	require.NoError(t, err)
+
+	// Apart from last-modified, the same document converts to the same output.
+	second.Metadata.LastModified = first.Metadata.LastModified
+	assert.Equal(t, first, second)
+
+	src := func(s string) string { return uuid.NewUUIDWithSource(s) }
+	assert.Equal(t, src("gemara:test-mapping/1.0.0/mapping-collection"), first.UUID)
+	assert.Equal(t, src("gemara:test-mapping/mapping"), first.Mappings.UUID)
+	assert.Equal(t, src("gemara:test-mapping/mapping=map-1/target=CC-01/map"), first.Mappings.Maps[0].UUID)
+	assert.Equal(t, src("gemara:test-mapping/mapping=map-2/target=CC-02/map"), first.Mappings.Maps[1].UUID)
+	assert.Equal(t, src("gemara:test-mapping/mapping=map-2/target=CC-03/map"), first.Mappings.Maps[2].UUID)
+	assert.Equal(t, src("gemara:test-mapping/source-gap-summary"), first.Mappings.SourceGapSummary.UUID)
+	assert.Equal(t, src("gemara:test-mapping/target-gap-summary"), first.Mappings.TargetGapSummary.UUID)
+	assert.Equal(t, src("gemara:test-author/party"), (*first.Metadata.Parties)[0].UUID)
+	assert.Equal(t, "organization", (*first.Metadata.Parties)[0].Type)
+	assert.Equal(t, src("gemara:source-ref/resource"), (*first.BackMatter.Resources)[0].UUID)
+	assert.Equal(t, src("gemara:target-ref/resource"), (*first.BackMatter.Resources)[1].UUID)
+
+	// A party or resource UUID matches the one other conversions give the same subject.
+	catalog, err := CatalogToOSCAL(gemara.ControlCatalog{Metadata: gemara.Metadata{Id: "c", Author: doc.Metadata.Author}})
+	require.NoError(t, err)
+	assert.Equal(t, (*catalog.Metadata.Parties)[0].UUID, (*first.Metadata.Parties)[0].UUID)
+
+	// A new version mints a new collection UUID and keeps the rest.
+	doc.Metadata.Version = "2.0.0"
+	bumped, err := MappingDocumentToOSCAL(doc)
+	require.NoError(t, err)
+	assert.NotEqual(t, first.UUID, bumped.UUID)
+	assert.Equal(t, first.Mappings.Maps[0].UUID, bumped.Mappings.Maps[0].UUID)
+
+	assertValidMappingCollection(t, first)
+}
+
+func TestMappingDocumentToOSCAL_RepeatedTarget(t *testing.T) {
+	doc := newTestMappingDocument()
+	doc.Mappings[0].Targets = append(doc.Mappings[0].Targets, gemara.MappingTarget{EntryId: "CC-01"})
+
+	_, err := MappingDocumentToOSCAL(doc)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `mapping "map-1" target "CC-01" appears more than once`)
+}
+
+func TestMappingDocumentToOSCAL_RepeatedReference(t *testing.T) {
+	t.Run("exact repeat is written once", func(t *testing.T) {
+		doc := newTestMappingDocument()
+		refs := doc.Metadata.MappingReferences
+		doc.Metadata.MappingReferences = append(refs, refs[0], gemara.MappingReference{Title: "No id"})
+
+		result, err := MappingDocumentToOSCAL(doc)
+		require.NoError(t, err)
+		require.Len(t, *result.BackMatter.Resources, 2)
+		assertValidMappingCollection(t, result)
+	})
+	t.Run("conflicting repeat fails", func(t *testing.T) {
+		doc := newTestMappingDocument()
+		doc.Metadata.MappingReferences = append(doc.Metadata.MappingReferences,
+			gemara.MappingReference{Id: "source-ref", Title: "Other", Url: "https://example.com/other"})
+
+		_, err := MappingDocumentToOSCAL(doc)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "mapping reference source-ref is duplicated with a different title or url")
 	})
 }
