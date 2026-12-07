@@ -1,0 +1,24 @@
+# An EvaluationLog from a newer Gemara schema whose second evaluation uses a
+# result value this SDK does not know ("Partially Passed").
+metadata:
+  id: newer-eval
+  type: EvaluationLog
+  gemara-version: v9.0.0
+result: Passed
+target:
+  id: repo
+  name: repo
+  type: Software
+evaluations:
+  - name: first
+    result: Passed
+    message: ok
+    control:
+      reference-id: osps
+      entry-id: OSPS-AC-01
+  - name: second
+    result: Partially Passed
+    message: some checks passed
+    control:
+      reference-id: osps
+      entry-id: OSPS-AC-02

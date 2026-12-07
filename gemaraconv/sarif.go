@@ -182,12 +182,12 @@ func mapResultToKindLevel(r gemara.Result) (kind, level string) {
 		return "fail", "error"
 	case gemara.NeedsReview:
 		return "review", ""
-	case gemara.Unknown:
-		return "open", ""
 	case gemara.Passed, gemara.NotApplicable, gemara.NotRun:
-		fallthrough
-	default:
 		return "pass", ""
+	default:
+		// Unknown, and any result this SDK does not recognize (for example
+		// one from a newer Gemara schema), stays open rather than passing.
+		return "open", ""
 	}
 }
 
