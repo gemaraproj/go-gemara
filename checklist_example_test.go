@@ -111,20 +111,28 @@ func ExamplePolicy_ToMarkdownChecklist() {
 	//     > **Evidence Required:** Restore test results and documentation
 }
 
-func ExamplePolicy_ToMarkdownChecklistForApplicability() {
-	catalog := &ControlCatalog{Controls: []Control{{
-		AssessmentRequirements: []AssessmentRequirement{
+func ExamplePolicy_ToMarkdownChecklist_applicability() {
+	catalog := &ControlCatalog{
+		Metadata: Metadata{ApplicabilityGroups: []Group{{Id: "production"}, {Id: "staging"}}},
+		Controls: []Control{{AssessmentRequirements: []AssessmentRequirement{
 			{Id: "AC-01.01", Applicability: []string{"production"}},
+			{Id: "AC-01.02", Applicability: []string{"staging"}},
+		}}},
+	}
+	policy := &Policy{Adherence: Adherence{AssessmentPlans: []AssessmentPlan{
+		{
+			RequirementId:     "AC-01.01",
+			EvaluationMethods: []AcceptedMethod{{Type: MethodIntent, Description: "Verify audit logging"}},
+		},
+		{
+			RequirementId:     "AC-01.02",
+			EvaluationMethods: []AcceptedMethod{{Type: MethodIntent, Description: "Review test credentials"}},
 		},
 	}}}
-	policy := &Policy{Adherence: Adherence{AssessmentPlans: []AssessmentPlan{{
-		RequirementId: "AC-01.01",
-		EvaluationMethods: []AcceptedMethod{
-			{Type: MethodIntent, Description: "Verify audit logging"},
-		},
-	}}}}
-
-	checklist, err := policy.ToMarkdownChecklistForApplicability(catalog, "production")
+	checklist, err := policy.ToMarkdownChecklist(
+		WithCatalogs(map[string]*ControlCatalog{"access": catalog}),
+		WithApplicability("production"),
+	)
 	if err != nil {
 		fmt.Println(err)
 		return
