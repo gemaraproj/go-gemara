@@ -11,7 +11,7 @@ on:
       - "cmd/oscalexport/**"
 
 jobs:
-  oscal-test:
+  OSCAL-Test:
     runs-on: ubuntu-latest
     permissions:
       contents: read

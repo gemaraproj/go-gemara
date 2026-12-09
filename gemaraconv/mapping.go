@@ -51,11 +51,11 @@ func inferMappingMethod(authorType gemara.EntityType) string {
 
 // gemaraToOSCALRelationship maps Gemara relationship types to the set-theory
 // relationship tokens allowed by the OSCAL mapping model's "relationship" field.
+// No-match isn't here: those mappings become the gap summary, not maps.
 var gemaraToOSCALRelationship = map[gemara.RelationshipType]string{
 	gemara.RelEquivalent: "equivalent-to",
 	gemara.RelSubsumes:   "superset-of",
 	gemara.RelRelatesTo:  "intersects-with",
-	gemara.RelNoMatch:    "no-relationship",
 }
 
 // gemaraDirectionalRelationships have no set-theory equivalent in OSCAL. A map
@@ -108,6 +108,12 @@ func MappingDocumentToOSCAL(doc gemara.MappingDocument, opts ...MappingOption) (
 		return oscal12.MappingCollection{}, fmt.Errorf("mapping document has no mappings")
 	}
 
+	// Every UUID is derived from the metadata id, so two documents without
+	// one would get the same UUIDs.
+	if doc.Metadata.Id == "" {
+		return oscal12.MappingCollection{}, fmt.Errorf("mapping document: metadata id is required")
+	}
+
 	sourceRef, err := resolveMappingReference(doc.Metadata.MappingReferences, doc.SourceReference.ReferenceId)
 	if err != nil {
 		return oscal12.MappingCollection{}, fmt.Errorf("resolving source reference: %w", err)
@@ -143,13 +149,16 @@ func MappingDocumentToOSCAL(doc gemara.MappingDocument, opts ...MappingOption) (
 	docId := url.PathEscape(doc.Metadata.Id)
 	mapping := oscal12.Mapping{
 		UUID: uuid.NewUUIDWithSource(fmt.Sprintf("gemara:%s/mapping", docId)),
+		// The resources point at their back-matter entries rather than at
+		// the references' URLs: a URL is optional in Gemara, and it names a
+		// Gemara document, not an OSCAL catalog.
 		SourceResource: oscal12.MappingResourceReference{
-			Href:    sourceRef.Url,
+			Href:    "#" + mappingResourceUUID(sourceRef.Id),
 			Type:    mappingResourceType,
 			Remarks: doc.SourceReference.Remarks,
 		},
 		TargetResource: oscal12.MappingResourceReference{
-			Href:    targetRef.Url,
+			Href:    "#" + mappingResourceUUID(targetRef.Id),
 			Type:    mappingResourceType,
 			Remarks: doc.TargetReference.Remarks,
 		},
@@ -197,6 +206,11 @@ func mappingDescription(doc gemara.MappingDocument) string {
 }
 
 func resolveMappingReference(refs []gemara.MappingReference, refId string) (gemara.MappingReference, error) {
+	// The back matter skips references without an id, so an empty one would
+	// leave the resource href pointing at nothing.
+	if refId == "" {
+		return gemara.MappingReference{}, fmt.Errorf("reference id is empty")
+	}
 	for _, ref := range refs {
 		if ref.Id == refId {
 			return ref, nil
@@ -372,12 +386,14 @@ func joinRemarks(remarks ...string) string {
 	return strings.Join(paragraphs, "\n\n")
 }
 
-// buildGapSummary lists the sources of the no-match mappings. uuidSource is
-// the source of the summary's deterministic UUID.
+// buildGapSummary lists the sources of the no-match mappings, each once.
+// uuidSource is the source of the summary's deterministic UUID.
 func buildGapSummary(mappings []gemara.Mapping, uuidSource string) *oscal12.GapSummary {
 	var unmappedIds []string
+	seen := map[string]bool{}
 	for _, m := range mappings {
-		if m.Relationship == gemara.RelNoMatch {
+		if m.Relationship == gemara.RelNoMatch && !seen[m.Source] {
+			seen[m.Source] = true
 			unmappedIds = append(unmappedIds, m.Source)
 		}
 	}
@@ -399,6 +415,12 @@ func buildTargetGapSummary(reverseDoc *gemara.MappingDocument, uuidSource string
 	return buildGapSummary(reverseDoc.Mappings, uuidSource)
 }
 
+// mappingResourceUUID is the UUID of the back-matter resource written for the
+// mapping reference with this id.
+func mappingResourceUUID(refId string) string {
+	return uuid.NewUUIDWithSource(fmt.Sprintf("gemara:%s/resource", url.PathEscape(refId)))
+}
+
 // buildMappingBackMatter writes a back-matter resource per mapping reference.
 // A resource's UUID comes from the reference id, so, as in the guidance
 // conversion, a reference without an id is skipped, an exact repeat is
@@ -418,7 +440,7 @@ func buildMappingBackMatter(refs []gemara.MappingReference) (*oscal12.BackMatter
 		}
 		kept[ref.Id] = ref
 		resource := oscal12.Resource{
-			UUID:        uuid.NewUUIDWithSource(fmt.Sprintf("gemara:%s/resource", url.PathEscape(ref.Id))),
+			UUID:        mappingResourceUUID(ref.Id),
 			Title:       ref.Title,
 			Description: ref.Description,
 			Props: &[]oscal12.Property{

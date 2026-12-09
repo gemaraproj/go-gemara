@@ -116,7 +116,8 @@ func TestGemaraRelationshipToOSCAL(t *testing.T) {
 		{name: "equivalent", rel: gemara.RelEquivalent, want: "equivalent-to"},
 		{name: "subsumes", rel: gemara.RelSubsumes, want: "superset-of"},
 		{name: "relates-to", rel: gemara.RelRelatesTo, want: "intersects-with"},
-		{name: "no-match", rel: gemara.RelNoMatch, want: "no-relationship"},
+		// No-match mappings go to the gap summary, so they never become a map.
+		{name: "no-match", rel: gemara.RelNoMatch, wantErr: true},
 		{name: "implements", rel: gemara.RelImplements, want: "implements", wantNs: oscalUtils.GemaraNamespace},
 		{name: "implemented-by", rel: gemara.RelImplementedBy, want: "implemented-by", wantNs: oscalUtils.GemaraNamespace},
 		{name: "supports", rel: gemara.RelSupports, want: "supports", wantNs: oscalUtils.GemaraNamespace},
@@ -293,6 +294,12 @@ func TestMappingDocumentToOSCAL_SourceGap(t *testing.T) {
 			Source:       "AC-03",
 			Relationship: gemara.RelNoMatch,
 		},
+		{
+			// A second no-match for the same source is listed once.
+			Id:           "map-4",
+			Source:       "AC-02",
+			Relationship: gemara.RelNoMatch,
+		},
 	}
 
 	result, err := MappingDocumentToOSCAL(doc)
@@ -409,6 +416,7 @@ func TestMappingDocumentToOSCAL_Errors(t *testing.T) {
 			doc: gemara.MappingDocument{
 				Title: "Bad Source",
 				Metadata: gemara.Metadata{
+					Id: "bad-source",
 					MappingReferences: []gemara.MappingReference{
 						{Id: "target-ref", Url: "https://example.com/target"},
 					},
@@ -424,6 +432,7 @@ func TestMappingDocumentToOSCAL_Errors(t *testing.T) {
 			doc: gemara.MappingDocument{
 				Title: "Bad Target",
 				Metadata: gemara.Metadata{
+					Id: "bad-target",
 					MappingReferences: []gemara.MappingReference{
 						{Id: "source-ref", Url: "https://example.com/source"},
 					},
@@ -433,6 +442,26 @@ func TestMappingDocumentToOSCAL_Errors(t *testing.T) {
 				Mappings:        []gemara.Mapping{{Id: "m1", Source: "A", Relationship: gemara.RelEquivalent}},
 			},
 			wantErr: "target reference",
+		},
+		{
+			name: "missing metadata id",
+			doc: func() gemara.MappingDocument {
+				doc := newTestMappingDocument()
+				doc.Metadata.Id = ""
+				return doc
+			}(),
+			wantErr: "metadata id is required",
+		},
+		{
+			name: "empty source reference id",
+			doc: func() gemara.MappingDocument {
+				doc := newTestMappingDocument()
+				doc.SourceReference.ReferenceId = ""
+				doc.Metadata.MappingReferences = append(doc.Metadata.MappingReferences,
+					gemara.MappingReference{Title: "No id", Url: "https://example.com/no-id"})
+				return doc
+			}(),
+			wantErr: "reference id is empty",
 		},
 		{
 			name: "reverse mapping direction mismatch",
@@ -482,9 +511,17 @@ func TestMappingDocumentToOSCAL_Basic(t *testing.T) {
 	assert.Equal(t, "Test mapping remarks", result.Provenance.MappingDescription)
 
 	// Source/target resources
-	assert.Equal(t, "https://example.com/source", result.Mappings.SourceResource.Href)
+	// Each resource points at its back-matter entry, which holds the URL.
+	require.NotNil(t, result.BackMatter)
+	resources := map[string]oscal12.Resource{}
+	for _, r := range *result.BackMatter.Resources {
+		resources["#"+r.UUID] = r
+	}
+	require.Contains(t, resources, result.Mappings.SourceResource.Href)
+	assert.Equal(t, "Source Catalog", resources[result.Mappings.SourceResource.Href].Title)
 	assert.Equal(t, "catalog", result.Mappings.SourceResource.Type)
-	assert.Equal(t, "https://example.com/target", result.Mappings.TargetResource.Href)
+	require.Contains(t, resources, result.Mappings.TargetResource.Href)
+	assert.Equal(t, "Target Catalog", resources[result.Mappings.TargetResource.Href].Title)
 	assert.Equal(t, "catalog", result.Mappings.TargetResource.Type)
 
 	// Maps
