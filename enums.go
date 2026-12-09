@@ -464,41 +464,42 @@ func marshalJSONString(s enumStringer) ([]byte, error) {
 	return json.Marshal(s.String())
 }
 
-func unmarshalYAMLEnum[T any](data []byte, m map[string]T, name string, dest *T) error {
+func unmarshalYAMLEnum[T ~int](data []byte, m map[string]T, name string, dest *T) error {
 	var s string
 	if err := codec.UnmarshalYAML(data, &s); err != nil {
 		return err
 	}
-	if val, ok := m[s]; ok {
-		*dest = val
-		return nil
-	}
-	return unknownEnumStringError(name, s, m)
+	return decodeEnumString(s, m, name, dest)
 }
 
-func unmarshalJSONEnum[T any](data []byte, m map[string]T, name string, dest *T) error {
+func unmarshalJSONEnum[T ~int](data []byte, m map[string]T, name string, dest *T) error {
 	var s string
 	if err := json.Unmarshal(data, &s); err != nil {
 		return err
 	}
+	return decodeEnumString(s, m, name, dest)
+}
+
+// decodeEnumString decodes s into dest, interning unrecognized strings for forward compatibility.
+func decodeEnumString[T ~int](s string, m map[string]T, name string, dest *T) error {
 	if val, ok := m[s]; ok {
 		*dest = val
 		return nil
 	}
-	return unknownEnumStringError(name, s, m)
+	v, err := internUnrecognized(name, s)
+	if err != nil {
+		return err
+	}
+	*dest = T(v)
+	return nil
 }
 
 // unmarshalTextEnum decodes the plain enum string into dest. It backs the
 // encoding.TextUnmarshaler implementations, which yaml.v3-family libraries
 // (gopkg.in/yaml.v3, go.yaml.in/yaml/v3) honor for scalar values, unlike the
 // goccy/go-yaml BytesUnmarshaler signature used by UnmarshalYAML.
-func unmarshalTextEnum[T any](data []byte, m map[string]T, name string, dest *T) error {
-	s := string(data)
-	if val, ok := m[s]; ok {
-		*dest = val
-		return nil
-	}
-	return unknownEnumStringError(name, s, m)
+func unmarshalTextEnum[T ~int](data []byte, m map[string]T, name string, dest *T) error {
+	return decodeEnumString(string(data), m, name, dest)
 }
 
 // unknownEnumStringError builds an error for an invalid enum string, including valid values.
@@ -511,7 +512,15 @@ func unknownEnumStringError[T any](name, got string, validMap map[string]T) erro
 	return fmt.Errorf("invalid %s: %q (valid: %s)", name, got, strings.Join(valid, ", "))
 }
 
+// IsUnrecognized reports whether r holds an unrecognized Result string.
+func (r Result) IsUnrecognized() bool { return isUnrecognized("Result", int(r)) }
+
+func (r Result) enumTypeName() string { return "Result" }
+
 func (r Result) String() string {
+	if raw, ok := unrecognizedString("Result", int(r)); ok {
+		return raw
+	}
 	if s, ok := toString[r]; ok {
 		return s
 	}
@@ -543,7 +552,15 @@ func (r *Result) UnmarshalText(data []byte) error {
 	return unmarshalTextEnum(data, stringToResult, "Result", r)
 }
 
+// IsUnrecognized reports whether a holds an unrecognized ArtifactType string.
+func (a ArtifactType) IsUnrecognized() bool { return isUnrecognized("ArtifactType", int(a)) }
+
+func (a ArtifactType) enumTypeName() string { return "ArtifactType" }
+
 func (a ArtifactType) String() string {
+	if raw, ok := unrecognizedString("ArtifactType", int(a)); ok {
+		return raw
+	}
 	if s, ok := artifactTypeToString[a]; ok {
 		return s
 	}
@@ -575,7 +592,15 @@ func (a *ArtifactType) UnmarshalText(data []byte) error {
 	return unmarshalTextEnum(data, stringToArtifactType, "ArtifactType", a)
 }
 
+// IsUnrecognized reports whether e holds an unrecognized EntityType string.
+func (e EntityType) IsUnrecognized() bool { return isUnrecognized("EntityType", int(e)) }
+
+func (e EntityType) enumTypeName() string { return "EntityType" }
+
 func (e EntityType) String() string {
+	if raw, ok := unrecognizedString("EntityType", int(e)); ok {
+		return raw
+	}
 	if s, ok := entityTypeToString[e]; ok {
 		return s
 	}
@@ -607,7 +632,15 @@ func (e *EntityType) UnmarshalText(data []byte) error {
 	return unmarshalTextEnum(data, stringToEntityType, "EntityType", e)
 }
 
+// IsUnrecognized reports whether l holds an unrecognized Lifecycle string.
+func (l Lifecycle) IsUnrecognized() bool { return isUnrecognized("Lifecycle", int(l)) }
+
+func (l Lifecycle) enumTypeName() string { return "Lifecycle" }
+
 func (l Lifecycle) String() string {
+	if raw, ok := unrecognizedString("Lifecycle", int(l)); ok {
+		return raw
+	}
 	if s, ok := lifecycleToString[l]; ok {
 		return s
 	}
@@ -639,7 +672,15 @@ func (l *Lifecycle) UnmarshalText(data []byte) error {
 	return unmarshalTextEnum(data, stringToLifecycle, "Lifecycle", l)
 }
 
+// IsUnrecognized reports whether e holds an unrecognized EntryType string.
+func (e EntryType) IsUnrecognized() bool { return isUnrecognized("EntryType", int(e)) }
+
+func (e EntryType) enumTypeName() string { return "EntryType" }
+
 func (e EntryType) String() string {
+	if raw, ok := unrecognizedString("EntryType", int(e)); ok {
+		return raw
+	}
 	if s, ok := entryTypeToString[e]; ok {
 		return s
 	}
@@ -671,7 +712,15 @@ func (e *EntryType) UnmarshalText(data []byte) error {
 	return unmarshalTextEnum(data, stringToEntryType, "EntryType", e)
 }
 
+// IsUnrecognized reports whether c holds an unrecognized ConfidenceLevel string.
+func (c ConfidenceLevel) IsUnrecognized() bool { return isUnrecognized("ConfidenceLevel", int(c)) }
+
+func (c ConfidenceLevel) enumTypeName() string { return "ConfidenceLevel" }
+
 func (c ConfidenceLevel) String() string {
+	if raw, ok := unrecognizedString("ConfidenceLevel", int(c)); ok {
+		return raw
+	}
 	if s, ok := confidenceLevelToString[c]; ok {
 		return s
 	}
@@ -703,7 +752,15 @@ func (c *ConfidenceLevel) UnmarshalText(data []byte) error {
 	return unmarshalTextEnum(data, stringToConfidenceLevel, "ConfidenceLevel", c)
 }
 
+// IsUnrecognized reports whether r holds an unrecognized RelationshipType string.
+func (r RelationshipType) IsUnrecognized() bool { return isUnrecognized("RelationshipType", int(r)) }
+
+func (r RelationshipType) enumTypeName() string { return "RelationshipType" }
+
 func (r RelationshipType) String() string {
+	if raw, ok := unrecognizedString("RelationshipType", int(r)); ok {
+		return raw
+	}
 	if s, ok := relationshipTypeToString[r]; ok {
 		return s
 	}
@@ -735,7 +792,15 @@ func (r *RelationshipType) UnmarshalText(data []byte) error {
 	return unmarshalTextEnum(data, stringToRelationshipType, "RelationshipType", r)
 }
 
+// IsUnrecognized reports whether m holds an unrecognized MethodType string.
+func (m MethodType) IsUnrecognized() bool { return isUnrecognized("MethodType", int(m)) }
+
+func (m MethodType) enumTypeName() string { return "MethodType" }
+
 func (m MethodType) String() string {
+	if raw, ok := unrecognizedString("MethodType", int(m)); ok {
+		return raw
+	}
 	if s, ok := methodTypeToString[m]; ok {
 		return s
 	}
@@ -767,7 +832,15 @@ func (m *MethodType) UnmarshalText(data []byte) error {
 	return unmarshalTextEnum(data, stringToMethodType, "MethodType", m)
 }
 
+// IsUnrecognized reports whether m holds an unrecognized ModeType string.
+func (m ModeType) IsUnrecognized() bool { return isUnrecognized("ModeType", int(m)) }
+
+func (m ModeType) enumTypeName() string { return "ModeType" }
+
 func (m ModeType) String() string {
+	if raw, ok := unrecognizedString("ModeType", int(m)); ok {
+		return raw
+	}
 	if s, ok := modeTypeToString[m]; ok {
 		return s
 	}
@@ -799,7 +872,15 @@ func (m *ModeType) UnmarshalText(data []byte) error {
 	return unmarshalTextEnum(data, stringToModeType, "ModeType", m)
 }
 
+// IsUnrecognized reports whether d holds an unrecognized Disposition string.
+func (d Disposition) IsUnrecognized() bool { return isUnrecognized("Disposition", int(d)) }
+
+func (d Disposition) enumTypeName() string { return "Disposition" }
+
 func (d Disposition) String() string {
+	if raw, ok := unrecognizedString("Disposition", int(d)); ok {
+		return raw
+	}
 	if s, ok := dispositionToString[d]; ok {
 		return s
 	}
@@ -831,7 +912,15 @@ func (d *Disposition) UnmarshalText(data []byte) error {
 	return unmarshalTextEnum(data, stringToDisposition, "Disposition", d)
 }
 
+// IsUnrecognized reports whether s holds an unrecognized Severity string.
+func (s Severity) IsUnrecognized() bool { return isUnrecognized("Severity", int(s)) }
+
+func (s Severity) enumTypeName() string { return "Severity" }
+
 func (s Severity) String() string {
+	if raw, ok := unrecognizedString("Severity", int(s)); ok {
+		return raw
+	}
 	if str, ok := severityToString[s]; ok {
 		return str
 	}
@@ -863,7 +952,15 @@ func (s *Severity) UnmarshalText(data []byte) error {
 	return unmarshalTextEnum(data, stringToSeverity, "Severity", s)
 }
 
+// IsUnrecognized reports whether g holds an unrecognized GuidanceType string.
+func (g GuidanceType) IsUnrecognized() bool { return isUnrecognized("GuidanceType", int(g)) }
+
+func (g GuidanceType) enumTypeName() string { return "GuidanceType" }
+
 func (g GuidanceType) String() string {
+	if raw, ok := unrecognizedString("GuidanceType", int(g)); ok {
+		return raw
+	}
 	if s, ok := guidanceTypeToString[g]; ok {
 		return s
 	}
@@ -895,7 +992,15 @@ func (g *GuidanceType) UnmarshalText(data []byte) error {
 	return unmarshalTextEnum(data, stringToGuidanceType, "GuidanceType", g)
 }
 
+// IsUnrecognized reports whether r holds an unrecognized RiskAppetite string.
+func (r RiskAppetite) IsUnrecognized() bool { return isUnrecognized("RiskAppetite", int(r)) }
+
+func (r RiskAppetite) enumTypeName() string { return "RiskAppetite" }
+
 func (r RiskAppetite) String() string {
+	if raw, ok := unrecognizedString("RiskAppetite", int(r)); ok {
+		return raw
+	}
 	if s, ok := riskAppetiteToString[r]; ok {
 		return s
 	}
@@ -927,7 +1032,15 @@ func (r *RiskAppetite) UnmarshalText(data []byte) error {
 	return unmarshalTextEnum(data, stringToRiskAppetite, "RiskAppetite", r)
 }
 
+// IsUnrecognized reports whether m holds an unrecognized ModType string.
+func (m ModType) IsUnrecognized() bool { return isUnrecognized("ModType", int(m)) }
+
+func (m ModType) enumTypeName() string { return "ModType" }
+
 func (m ModType) String() string {
+	if raw, ok := unrecognizedString("ModType", int(m)); ok {
+		return raw
+	}
 	if s, ok := modTypeToString[m]; ok {
 		return s
 	}
@@ -959,7 +1072,15 @@ func (m *ModType) UnmarshalText(data []byte) error {
 	return unmarshalTextEnum(data, stringToModType, "ModType", m)
 }
 
+// IsUnrecognized reports whether r holds an unrecognized ResultType string.
+func (r ResultType) IsUnrecognized() bool { return isUnrecognized("ResultType", int(r)) }
+
+func (r ResultType) enumTypeName() string { return "ResultType" }
+
 func (r ResultType) String() string {
+	if raw, ok := unrecognizedString("ResultType", int(r)); ok {
+		return raw
+	}
 	if r, ok := resultTypeToString[r]; ok {
 		return r
 	}
@@ -991,7 +1112,9 @@ func (e EvidenceType) ToArtifactType() (ArtifactType, error) {
 }
 
 // UpdateAggregateResult compares the current result with the new result and returns the most severe of the two.
+// Unrecognized or out-of-range Result values are treated as Unknown.
 func UpdateAggregateResult(previous Result, new Result) Result {
+	previous, new = failClosedResult(previous), failClosedResult(new)
 	if new == NotRun {
 		// Not Run should not overwrite anything
 		// Failed should not be overwritten by anything
@@ -1023,4 +1146,12 @@ func UpdateAggregateResult(previous Result, new Result) Result {
 	}
 
 	return NotApplicable
+}
+
+// failClosedResult maps any non-standard Result (including unrecognized values) to Unknown.
+func failClosedResult(r Result) Result {
+	if _, ok := toString[r]; ok {
+		return r
+	}
+	return Unknown
 }

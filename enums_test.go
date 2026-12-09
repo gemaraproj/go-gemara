@@ -518,20 +518,19 @@ func TestConfidenceLevelMarshalUnmarshalJSON(t *testing.T) {
 	}
 }
 
-func TestRelationshipTypeUnmarshalJSONInvalid(t *testing.T) {
+// A relationship string this SDK does not know (for example one added by a
+// newer Gemara schema) loads as an unrecognized value instead of failing.
+func TestRelationshipTypeUnmarshalJSONUnrecognized(t *testing.T) {
 	var r RelationshipType
-	err := r.UnmarshalJSON([]byte(`"invalid"`))
-	if err == nil {
-		t.Error("expected error for invalid RelationshipType")
+	if err := r.UnmarshalJSON([]byte(`"not-a-relationship"`)); err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
-	// Error should include the invalid value and list valid values
-	if err != nil && err.Error() != "" {
-		if !strings.Contains(err.Error(), "invalid") {
-			t.Errorf("error should mention invalid: %s", err.Error())
-		}
-		if !strings.Contains(err.Error(), "valid:") {
-			t.Errorf("error should list valid values: %s", err.Error())
-		}
+	if !r.IsUnrecognized() {
+		t.Errorf("expected IsUnrecognized, got %v", r)
+	}
+	out, err := r.MarshalJSON()
+	if err != nil || string(out) != `"not-a-relationship"` {
+		t.Errorf("MarshalJSON = %s, %v; want original string", out, err)
 	}
 }
 
@@ -622,14 +621,13 @@ func TestEnumUnmarshalTextWithYAMLv3(t *testing.T) {
 			t.Errorf("got %v, want SeverityCritical", s)
 		}
 	})
-	t.Run("invalid value", func(t *testing.T) {
+	t.Run("unrecognized value", func(t *testing.T) {
 		var s Severity
-		err := yamlv3.Unmarshal([]byte("Nope\n"), &s)
-		if err == nil {
-			t.Fatal("expected error for invalid Severity")
+		if err := yamlv3.Unmarshal([]byte("Nope\n"), &s); err != nil {
+			t.Fatalf("unexpected error: %v", err)
 		}
-		if !strings.Contains(err.Error(), "valid:") {
-			t.Errorf("error should list valid values: %s", err.Error())
+		if !s.IsUnrecognized() || s.String() != "Nope" {
+			t.Errorf("got %v (unrecognized=%v), want unrecognized \"Nope\"", s, s.IsUnrecognized())
 		}
 	})
 }

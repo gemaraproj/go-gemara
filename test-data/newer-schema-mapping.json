@@ -1,0 +1,15 @@
+{
+  "title": "Newer schema mapping",
+  "metadata": {
+    "id": "newer-mapping",
+    "type": "MappingDocument",
+    "gemara-version": "v9.0.0",
+    "signature": "not-a-field-in-this-sdk"
+  },
+  "source-reference": {"reference-id": "src", "entry-type": "Control"},
+  "target-reference": {"reference-id": "tgt", "entry-type": "Guideline"},
+  "mappings": [
+    {"id": "m1", "source": "SRC-01", "relationship": "subsumed-by", "confidence": 0.9, "targets": [{"entry-id": "TGT-01"}]},
+    {"id": "m2", "source": "SRC-02", "relationship": "implements", "targets": [{"entry-id": "TGT-02"}]}
+  ]
+}
