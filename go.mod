@@ -3,7 +3,7 @@ module github.com/gemaraproj/go-gemara
 go 1.26.0
 
 require (
-	github.com/defenseunicorns/go-oscal v0.7.2
+	github.com/defenseunicorns/go-oscal v0.7.3
 	github.com/goccy/go-yaml v1.19.2
 	github.com/google/go-cmp v0.7.0
 	github.com/opencontainers/go-digest v1.0.0
