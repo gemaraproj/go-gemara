@@ -93,8 +93,10 @@ with `version = "B/C"` which produces `gemara:A/B%2FC/catalog`.
 | Catalog (control) | per (id, version) | `gemara:{id}/{version}/catalog` | Document ID + version |
 | Catalog (guidance) | per (id, version) | `gemara:{id}/{version}/guidance-catalog` | Document ID + version |
 | Profile | per (id, version) | `gemara:{id}/{version}/guidance-profile` | Document ID + version |
+| Profile (policy) | per (id, version) | `gemara:{id}/{version}/policy-profile` | Policy ID + version |
 | AssessmentResults | per run | `gemara:{id}/{version}/{date}/assessment-results` | Document ID + version + date |
 | Party | `per-subject` | `gemara:{actor-id}/party` (name + type when the id is empty) | Actor ID, or author name + type when absent |
+| Party (policy contact) | `per-subject` | `gemara:{name}/{email}/contact` | Contact name + email (empty when unset) |
 | Resource | `per-subject` | `gemara:{ref.Id}/resource` | Mapping reference ID |
 | Result | per-run | `gemara:{log.Metadata.Id}/{date}/result` | Log ID + date |
 | Finding | `per-subject` | `gemara:{logId}/ref={referenceId}/entry={entryId}/finding` | Log ID + control mapping |

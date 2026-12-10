@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	oscalTypes "github.com/defenseunicorns/go-oscal/src/types/oscal-1-1-3"
 
@@ -126,6 +127,68 @@ func Evaluation(path string, args []string) error {
 	}
 
 	return WriteOSCALFile(oscalModel, *outputFile)
+}
+
+// importFlags collects repeated --import values.
+type importFlags []string
+
+func (f *importFlags) String() string { return strings.Join(*f, ",") }
+
+func (f *importFlags) Set(value string) error {
+	*f = append(*f, value)
+	return nil
+}
+
+// parseImports turns reference-id=href pairs into the map PolicyToOSCAL
+// takes through WithOSCALImports.
+func parseImports(values []string) (map[string]string, error) {
+	imports := make(map[string]string, len(values))
+	for _, v := range values {
+		id, href, ok := strings.Cut(v, "=")
+		if !ok || id == "" || href == "" {
+			return nil, fmt.Errorf("invalid --import %q: want reference-id=href", v)
+		}
+		if _, dup := imports[id]; dup {
+			return nil, fmt.Errorf("invalid --import %q: reference-id %s is given twice", v, id)
+		}
+		imports[id] = href
+	}
+	return imports, nil
+}
+
+// Policy converts a Gemara Policy to an OSCAL Profile. Each --import flag
+// sets the href for one reference-id; references without one use the url
+// from the policy's mapping references.
+func Policy(path string, args []string) error {
+	cmd := flag.NewFlagSet("policy", flag.ExitOnError)
+	outputFile := cmd.String("output", "profile.json", "Path to output file for OSCAL Profile")
+	var importValues importFlags
+	cmd.Var(&importValues, "import", "reference-id=href for an imported catalog, guidance, or policy (repeatable)")
+	if err := cmd.Parse(args); err != nil {
+		return err
+	}
+
+	imports, err := parseImports(importValues)
+	if err != nil {
+		return err
+	}
+
+	policy, err := gemara.Load[gemara.Policy](context.Background(), &fetcher.File{}, path)
+	if err != nil {
+		return err
+	}
+
+	var opts []gemaraconv.GenerateOption
+	if len(imports) > 0 {
+		opts = append(opts, gemaraconv.WithOSCALImports(imports))
+	}
+
+	profile, err := gemaraconv.Policy(*policy).ToOSCAL(opts...)
+	if err != nil {
+		return err
+	}
+
+	return WriteOSCALFile(oscalTypes.OscalModels{Profile: &profile}, *outputFile)
 }
 
 func WriteOSCALFile(model oscalTypes.OscalModels, outputFile string) error {

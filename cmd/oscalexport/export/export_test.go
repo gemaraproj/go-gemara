@@ -212,3 +212,64 @@ evaluations:
 		assert.ErrorIs(t, err, os.ErrNotExist)
 	})
 }
+
+func TestPolicy(t *testing.T) {
+	inputFilePath := filepath.Join("..", "..", "..", "test-data", "good-policy-imports.yaml")
+
+	t.Run("Success/WithImports", func(t *testing.T) {
+		outputFilePath := filepath.Join(t.TempDir(), "profile.json")
+		args := []string{
+			"--output", outputFilePath,
+			"--import", "FINOS-CCC=ccc.json",
+			"--import", "FINOS-AIR=air.json",
+		}
+		require.NoError(t, Policy(inputFilePath, args))
+
+		var model oscal.OscalModels
+		data, err := os.ReadFile(outputFilePath)
+		require.NoError(t, err)
+		require.NoError(t, json.Unmarshal(data, &model))
+		require.NotNil(t, model.Profile)
+
+		var hrefs []string
+		for _, imp := range model.Profile.Imports {
+			hrefs = append(hrefs, imp.Href)
+		}
+		// ORG-BASELINE has no --import, so it keeps its mapping reference url.
+		assert.Equal(t, []string{"https://example.org/policies/baseline.yaml", "ccc.json", "air.json"}, hrefs)
+		assert.Equal(t, "Cloud Storage Policy", model.Profile.Metadata.Title)
+	})
+
+	t.Run("Success/Defaults", func(t *testing.T) {
+		outputFilePath := filepath.Join(t.TempDir(), "profile.json")
+		require.NoError(t, Policy(inputFilePath, []string{"--output", outputFilePath}))
+		_, err := os.Stat(outputFilePath)
+		require.NoError(t, err)
+	})
+
+	t.Run("Failure/InvalidImport", func(t *testing.T) {
+		for _, value := range []string{"FINOS-CCC", "=ccc.json", "FINOS-CCC="} {
+			err := Policy(inputFilePath, []string{"--import", value})
+			assert.ErrorContains(t, err, "want reference-id=href", value)
+		}
+	})
+
+	t.Run("Failure/DuplicateImport", func(t *testing.T) {
+		args := []string{"--import", "FINOS-CCC=a.json", "--import", "FINOS-CCC=b.json"}
+		err := Policy(inputFilePath, args)
+		assert.ErrorContains(t, err, "reference-id FINOS-CCC is given twice")
+	})
+
+	t.Run("Failure/NotExists", func(t *testing.T) {
+		err := Policy("non-existent-file.yaml", []string{})
+		require.Error(t, err)
+		assert.ErrorIs(t, err, os.ErrNotExist)
+	})
+
+	t.Run("Failure/InvalidInput", func(t *testing.T) {
+		failYAMLPath := filepath.Join(t.TempDir(), "fail.yaml")
+		require.NoError(t, os.WriteFile(failYAMLPath, []byte("fail"), 0600))
+		err := Policy(failYAMLPath, []string{})
+		require.ErrorContains(t, err, "string was used where mapping is expected")
+	})
+}
