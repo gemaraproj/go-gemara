@@ -3,6 +3,9 @@ package gemara
 import (
 	"bytes"
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 	"text/template"
 )
 
@@ -42,9 +45,173 @@ type Checklist struct {
 	Sections []RequirementSection
 }
 
-// ToMarkdownChecklist converts a policy into a markdown checklist.
-func (p *Policy) ToMarkdownChecklist() (string, error) {
-	checklist, err := p.toChecklist()
+// ChecklistOption configures Markdown checklist rendering.
+type ChecklistOption func(*checklistOptions)
+
+type checklistOptions struct {
+	catalogs      map[string]*ControlCatalog
+	applicability []string
+}
+
+// WithCatalogs supplies Layer 2 catalogs keyed by policy catalog import reference ID.
+func WithCatalogs(catalogs map[string]*ControlCatalog) ChecklistOption {
+	return func(options *checklistOptions) {
+		options.catalogs = catalogs
+	}
+}
+
+// WithApplicability includes plans whose requirements match any given group ID.
+// An empty list leaves the checklist unfiltered.
+func WithApplicability(groupIDs ...string) ChecklistOption {
+	return func(options *checklistOptions) {
+		options.applicability = append(options.applicability, groupIDs...)
+	}
+}
+
+type checklistRequirement struct {
+	applicability []string
+	omitted       bool
+}
+
+func (p *Policy) filterChecklistPlans(options checklistOptions) ([]AssessmentPlan, error) {
+	if len(options.catalogs) == 0 {
+		return nil, fmt.Errorf("at least one control catalog is required to filter by applicability")
+	}
+
+	imports := make(map[string]CatalogImport, len(p.Imports.Catalogs))
+	for _, catalogImport := range p.Imports.Catalogs {
+		imports[catalogImport.ReferenceId] = catalogImport
+	}
+
+	groups := make(map[string]bool)
+	for _, group := range p.Metadata.ApplicabilityGroups {
+		groups[group.Id] = true
+	}
+
+	requirements := make(map[string]checklistRequirement)
+	for _, referenceID := range slices.Sorted(maps.Keys(options.catalogs)) {
+		catalog := options.catalogs[referenceID]
+		if catalog == nil {
+			return nil, fmt.Errorf("control catalog %q is nil", referenceID)
+		}
+		catalogImport, imported := imports[referenceID]
+		if len(imports) > 0 && !imported {
+			return nil, fmt.Errorf("control catalog %q does not match a policy catalog import", referenceID)
+		}
+		for _, group := range catalog.Metadata.ApplicabilityGroups {
+			groups[group.Id] = true
+		}
+		scoped, err := checklistCatalogRequirements(catalog, catalogImport)
+		if err != nil {
+			return nil, fmt.Errorf("catalog %q: %w", referenceID, err)
+		}
+		for id, requirement := range scoped {
+			if _, exists := requirements[id]; exists {
+				return nil, fmt.Errorf("assessment requirement %q is ambiguous across supplied catalogs", id)
+			}
+			requirements[id] = requirement
+		}
+	}
+
+	for _, group := range options.applicability {
+		if !groups[group] {
+			return nil, fmt.Errorf("unknown applicability group %q", group)
+		}
+	}
+
+	var plans []AssessmentPlan
+	for _, plan := range p.Adherence.AssessmentPlans {
+		requirement, exists := requirements[plan.RequirementId]
+		if !exists {
+			return nil, fmt.Errorf("assessment plan %q references requirement %q missing from the supplied catalogs", plan.Id, plan.RequirementId)
+		}
+		if !requirement.omitted && slices.ContainsFunc(requirement.applicability, func(group string) bool {
+			return slices.Contains(options.applicability, group)
+		}) {
+			plans = append(plans, plan)
+		}
+	}
+	return plans, nil
+}
+
+// checklistCatalogRequirements applies the import directives that affect checklist membership and applicability.
+func checklistCatalogRequirements(catalog *ControlCatalog, catalogImport CatalogImport) (map[string]checklistRequirement, error) {
+	exclusions := make(map[string]bool, len(catalogImport.Exclusions))
+	for _, id := range catalogImport.Exclusions {
+		exclusions[id] = true
+	}
+
+	requirements := make(map[string]checklistRequirement)
+	for _, control := range catalog.Controls {
+		omitControl := control.State == LifecycleRetired || exclusions[control.Id]
+		for _, requirement := range control.AssessmentRequirements {
+			if _, exists := requirements[requirement.Id]; exists {
+				return nil, fmt.Errorf("duplicate assessment requirement %q", requirement.Id)
+			}
+			requirements[requirement.Id] = checklistRequirement{
+				applicability: requirement.Applicability,
+				omitted:       omitControl || requirement.State == LifecycleRetired || exclusions[requirement.Id],
+			}
+		}
+	}
+
+	for _, modifier := range catalogImport.AssessmentRequirementModifications {
+		id := modifier.TargetId
+		requirement, exists := requirements[id]
+		if !exists && modifier.ModificationType != ModAdd {
+			continue
+		}
+		switch modifier.ModificationType {
+		case ModAdd:
+			if exists && !requirement.omitted {
+				return nil, fmt.Errorf("add modification %q targets existing requirement %q", modifier.Id, id)
+			}
+			requirement.applicability = modifier.Applicability
+			parent := checklistParentControl(catalog, id)
+			requirement.omitted = exclusions[id] || (parent != nil && (parent.State == LifecycleRetired || exclusions[parent.Id]))
+		case ModModify, ModOverride:
+			if len(modifier.Applicability) > 0 {
+				requirement.applicability = modifier.Applicability
+			}
+		case ModReplace:
+			requirement.applicability = modifier.Applicability
+		case ModRemove:
+			requirement.omitted = true
+		}
+		requirements[id] = requirement
+	}
+	return requirements, nil
+}
+
+func checklistParentControl(catalog *ControlCatalog, requirementID string) *Control {
+	var parent *Control
+	for i := range catalog.Controls {
+		control := &catalog.Controls[i]
+		if strings.HasPrefix(requirementID, control.Id+".") && (parent == nil || len(control.Id) > len(parent.Id)) {
+			parent = control
+		}
+	}
+	if parent == nil && len(catalog.Controls) == 1 {
+		parent = &catalog.Controls[0]
+	}
+	return parent
+}
+
+// ToMarkdownChecklist converts a policy into a Markdown checklist.
+func (p *Policy) ToMarkdownChecklist(opts ...ChecklistOption) (string, error) {
+	var options checklistOptions
+	for _, opt := range opts {
+		opt(&options)
+	}
+	plans := p.Adherence.AssessmentPlans
+	if len(options.applicability) > 0 {
+		var err error
+		plans, err = p.filterChecklistPlans(options)
+		if err != nil {
+			return "", err
+		}
+	}
+	checklist, err := p.toChecklist(plans)
 	if err != nil {
 		return "", fmt.Errorf("failed to build checklist: %w", err)
 	}
@@ -63,7 +230,7 @@ func (p *Policy) ToMarkdownChecklist() (string, error) {
 }
 
 // toChecklist converts a Policy into a structured Checklist.
-func (p *Policy) toChecklist() (Checklist, error) {
+func (p *Policy) toChecklist(plans []AssessmentPlan) (Checklist, error) {
 	checklist := Checklist{}
 
 	if p.Metadata.Id != "" {
@@ -79,14 +246,14 @@ func (p *Policy) toChecklist() (Checklist, error) {
 		}
 	}
 
-	if len(p.Adherence.AssessmentPlans) == 0 {
+	if len(plans) == 0 {
 		return checklist, nil
 	}
 
 	// Group assessment plans by requirement-id
 	requirementMap := make(map[string][]AssessmentPlan)
 	var requirementOrder []string
-	for _, plan := range p.Adherence.AssessmentPlans {
+	for _, plan := range plans {
 		if plan.RequirementId == "" {
 			continue
 		}
