@@ -6,6 +6,7 @@ import (
 	"context"
 
 	oscal "github.com/defenseunicorns/go-oscal/src/types/oscal-1-1-3"
+	oscal12 "github.com/defenseunicorns/go-oscal/src/types/oscal-1-2-2"
 	"github.com/gemaraproj/go-gemara"
 )
 
@@ -67,4 +68,19 @@ func (c *GuidanceCatalogConverter) ToOSCAL(guidanceDocHref string, opts ...Gener
 // ToMarkdown converts the GuidanceCatalog to Markdown format.
 func (c *GuidanceCatalogConverter) ToMarkdown(ctx context.Context, opts ...MarkdownOption) ([]byte, error) {
 	return GuidanceToMarkdown(ctx, c.guidance, opts...)
+}
+
+// MappingDocumentConverter defines a converter for converting MappingDocument.
+type MappingDocumentConverter struct {
+	mapping gemara.MappingDocument
+}
+
+// MappingDocument creates a new MappingDocumentConverter struct.
+func MappingDocument(doc gemara.MappingDocument) *MappingDocumentConverter {
+	return &MappingDocumentConverter{mapping: doc}
+}
+
+// ToOSCAL converts the MappingDocument to an OSCAL MappingCollection.
+func (c *MappingDocumentConverter) ToOSCAL(opts ...MappingOption) (oscal12.MappingCollection, error) {
+	return MappingDocumentToOSCAL(c.mapping, opts...)
 }
