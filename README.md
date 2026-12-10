@@ -47,6 +47,23 @@ This builds binaries to `./bin/` directory.
     --profile-output ./profile.json
 ```
 
+#### Converting a Policy
+
+A Policy becomes an OSCAL Profile. Its catalog and guidance imports become
+profile imports, exclusions become `exclude-controls`, and constraints and
+assessment requirement modifications become alterations.
+
+```bash
+./bin/oscalexport catalog ./path/to/catalog.yaml --output ./catalog.json
+./bin/oscalexport policy ./path/to/policy.yaml \
+    --output ./policy-profile.json \
+    --import CATALOG-REF=./catalog.json
+```
+
+Each `--import` maps a `reference-id` from the policy's imports to the OSCAL
+document it should load. A reference without `--import` falls back to the `url`
+of its mapping reference, which usually points at Gemara YAML rather than OSCAL.
+
 ### Library Usage
 
 Upgrading from an earlier version? See [docs/dev/migration-v1.5.0.md](docs/dev/migration-v1.5.0.md) for every breaking and behavioral change in v1.5.0.

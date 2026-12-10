@@ -60,6 +60,9 @@ func WithVersion(version string) GenerateOption {
 
 // WithOSCALImports is a GenerateOption that provides the `href` to guidance document mappings in OSCAL
 // by mapping unique identifier. If unset, the mapping URL of the guidance document will be used.
+//
+// For [PolicyToOSCAL] the map is keyed by the reference-id of each policy import. Entries
+// take precedence, and any reference-id not in the map falls back to its mapping URL.
 func WithOSCALImports(imports map[string]string) GenerateOption {
 	return func(opts *generateOpts) {
 		opts.imports = imports
