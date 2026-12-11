@@ -1003,7 +1003,7 @@ func TestToSARIF_EvidenceDuplicateAndSharedArtifacts(t *testing.T) {
 
 	require.Len(t, run.Results[2].Locations, 1)
 	require.Len(t, run.Results[2].Attachments, 1)
-	assert.Equal(t, emptyArtifactURIMessage, run.Results[2].Attachments[0].Location.URI)
+	assert.Empty(t, run.Results[2].Attachments[0].Location.URI)
 	assert.Nil(t, run.Results[2].Attachments[0].Location.Index)
 	assert.Equal(t, "nourl-ref", run.Results[2].Attachments[0].Properties["gemara/source-reference-id"])
 }
@@ -1082,13 +1082,55 @@ func TestToSARIF_AttachmentRawJSON(t *testing.T) {
 	assert.NotContains(t, artLoc0, "description")
 	assert.NotContains(t, artLoc0, "properties")
 
-	// Second attachment uses fallback URI and omits index
 	att1 := attachments[1].(map[string]any)
 	assert.NotContains(t, att1, "location")
 	require.Contains(t, att1, "artifactLocation")
 	artLoc1 := att1["artifactLocation"].(map[string]any)
-	assert.Equal(t, emptyArtifactURIMessage, artLoc1["uri"])
+	assert.NotContains(t, artLoc1, "uri")
+	props1 := att1["properties"].(map[string]any)
+	assert.Equal(t, "nourl", props1["gemara/source-reference-id"])
 	assert.NotContains(t, artLoc1, "index")
 	assert.NotContains(t, artLoc1, "description")
 	assert.NotContains(t, artLoc1, "properties")
+}
+
+func TestToSARIF_UnresolvedEvidenceOmitsAttachmentURI(t *testing.T) {
+	evalLog := makeEvaluationLog(gemara.Actor{Name: "test"}, []*gemara.AssessmentLog{
+		{
+			Requirement:   gemara.EntryMapping{EntryId: "REQ-UNRESOLVED"},
+			Result:        gemara.Failed,
+			StepsExecuted: 1,
+			Evidence: []gemara.Evidence{
+				{Id: "ev-missing-ref", Source: gemara.EvidenceMapping{ReferenceId: "missing", Coordinate: "$.a"}},
+				{Id: "ev-no-url", Source: gemara.EvidenceMapping{ReferenceId: "nourl"}},
+				{Id: "ev-no-ref", Source: gemara.EvidenceMapping{EntryId: "entry-1"}},
+			},
+		},
+	})
+	evalLog.Metadata.MappingReferences = []gemara.MappingReference{{Id: "nourl"}}
+
+	for name, opts := range map[string][]EvalOption{
+		"default":           nil,
+		"with artifact uri": {WithArtifactURI("README.md")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			data, err := ToSARIF(evalLog, opts...)
+			require.NoError(t, err)
+
+			var raw map[string]any
+			require.NoError(t, json.Unmarshal(data, &raw))
+			res := raw["runs"].([]any)[0].(map[string]any)["results"].([]any)[0].(map[string]any)
+			attachments := res["attachments"].([]any)
+			require.Len(t, attachments, 3)
+			for _, a := range attachments {
+				att := a.(map[string]any)
+				require.Contains(t, att, "artifactLocation")
+				artLoc := att["artifactLocation"].(map[string]any)
+				assert.NotContains(t, artLoc, "uri")
+				assert.NotContains(t, artLoc, "index")
+				assert.NotEmpty(t, att["properties"])
+			}
+			assert.NotContains(t, raw["runs"].([]any)[0].(map[string]any), "artifacts")
+		})
+	}
 }
