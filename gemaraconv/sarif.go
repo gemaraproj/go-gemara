@@ -18,7 +18,9 @@ var emptyArtifactURIMessage = "no file associated with this alert"
 //
 // When an AssessmentLog carries Evidence with a source, each evidence item is
 // emitted as a SARIF attachment whose location URI is resolved from the
-// evidence source and metadata mapping references. The evidence digest is
+// evidence source and metadata mapping references. When the source does not
+// resolve to a valid URI, the attachment's artifactLocation omits uri and the
+// source details stay in its properties. The evidence digest is
 // recorded on the attachment properties under "gemara/digest" and
 // mapped into run.artifacts hashes. PhysicalLocation identifies the default
 // evaluation location via WithArtifactURI (or a placeholder).
@@ -165,7 +167,7 @@ func ToSARIF(evaluationLog gemara.EvaluationLog, opts ...EvalOption) ([]byte, er
 
 			var attachments []Attachment
 			if len(log.Evidence) > 0 {
-				attachments = buildAttachmentsFromEvidence(log.Evidence, refMap, &artifacts, artifactIndexMap, defaultArtifactURI)
+				attachments = buildAttachmentsFromEvidence(log.Evidence, refMap, &artifacts, artifactIndexMap)
 			}
 
 			result := ResultEntry{
@@ -291,7 +293,7 @@ type PhysicalLocation struct {
 }
 
 type ArtifactLocation struct {
-	URI         string         `json:"uri"`
+	URI         string         `json:"uri,omitempty"`
 	URIBaseID   string         `json:"uriBaseId,omitempty"`
 	Index       *int           `json:"index,omitempty"`
 	Description *Message       `json:"description,omitempty"`
@@ -320,7 +322,6 @@ func buildAttachmentsFromEvidence(
 	refMap map[string]gemara.MappingReference,
 	artifacts *[]Artifact,
 	artifactIndexMap map[string]int,
-	defaultArtifactURI string,
 ) []Attachment {
 	var attachments []Attachment
 	seenEvidenceIDs := make(map[string]bool)
@@ -351,13 +352,8 @@ func buildAttachmentsFromEvidence(
 		}
 
 		uri := resolveArtifactURI(refMap, item.Source)
-		locURI := uri
-		if locURI == "" {
-			locURI = defaultArtifactURI
-		}
-
 		artLoc := ArtifactLocation{
-			URI: locURI,
+			URI: uri,
 		}
 
 		desc := item.Description
