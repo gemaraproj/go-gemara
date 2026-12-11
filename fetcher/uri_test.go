@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -28,6 +29,40 @@ func TestURI_FileScheme(t *testing.T) {
 	data, err := io.ReadAll(rc)
 	require.NoError(t, err)
 	assert.Equal(t, "ok: true\n", string(data))
+}
+
+// TestURI_FileSchemeRFC8089 covers the standard file URI forms: file:///<path>
+// and file://localhost/<path>. On Windows these are file:///C:/... and
+// file://localhost/C:/..., which must open the drive path.
+func TestURI_FileSchemeRFC8089(t *testing.T) {
+	tmp := t.TempDir()
+	p := filepath.Join(tmp, "data.yaml")
+	require.NoError(t, os.WriteFile(p, []byte("ok: true\n"), 0600))
+
+	// On Windows, p is C:\...; the URI path is /C:/....
+	slashed := filepath.ToSlash(p)
+	if !strings.HasPrefix(slashed, "/") {
+		slashed = "/" + slashed
+	}
+
+	tests := []struct {
+		name string
+		uri  string
+	}{
+		{"empty authority", "file://" + slashed},
+		{"localhost authority", "file://localhost" + slashed},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rc, err := (&URI{}).Fetch(context.Background(), tt.uri)
+			require.NoError(t, err)
+			defer rc.Close() //nolint:errcheck
+
+			data, err := io.ReadAll(rc)
+			require.NoError(t, err)
+			assert.Equal(t, "ok: true\n", string(data))
+		})
+	}
 }
 
 func TestURI_HTTPScheme(t *testing.T) {
