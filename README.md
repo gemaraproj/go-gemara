@@ -11,7 +11,7 @@ Go SDK for parsing and converting Gemara documents.
 ## Overview
 
 This repository provides Go types and utilities for working with [Gemara](https://gemara.openssf.org/) documents.
-The Go types are generated from CUE schemas published in the [Gemara CUE module](https://registry.cue.works/docs/github.com/gemaraproj/gemara@v0) (`github.com/gemaraproj/gemara@v0`) available in the [CUE Central Registry](https://registry.cue.works/).
+The Go types are generated from CUE schemas published in the [Gemara CUE module](https://registry.cue.works/docs/github.com/gemaraproj/gemara@v1) (`github.com/gemaraproj/gemara@v1`) available in the [CUE Central Registry](https://registry.cue.works/).
 
 ## Installation
 
@@ -107,7 +107,7 @@ func main() {
         panic(err)
     }
 
-    oscalCatalog, err := gemaraconv.ControlCatalog(catalog).ToOSCAL()
+    oscalCatalog, err := gemaraconv.ControlCatalog(*catalog).ToOSCAL()
     if err != nil {
         panic(err)
     }
@@ -118,7 +118,7 @@ func main() {
         panic(err)
     }
 
-    _, oscalProfile, err := gemaraconv.GuidanceCatalog(guidance).ToOSCAL("relative/path/to/catalog.json")
+    _, oscalProfile, err := gemaraconv.GuidanceCatalog(*guidance).ToOSCAL("relative/path/to/catalog.json")
     if err != nil {
         panic(err)
     }
@@ -153,7 +153,7 @@ func main() {
         panic(err)
     }
 
-    md, err := gemaraconv.CatalogToMarkdown(ctx, catalog, gemaraconv.WithTOC(true), gemaraconv.WithLexiconAutolink(&fetcher.URI{}))
+    md, err := gemaraconv.CatalogToMarkdown(ctx, *catalog, gemaraconv.WithTOC(true), gemaraconv.WithLexiconAutolink(&fetcher.URI{}))
     if err != nil {
         panic(err)
     }
@@ -164,7 +164,7 @@ func main() {
         panic(err)
     }
 
-    md, err = gemaraconv.GuidanceToMarkdown(ctx, guidance)
+    md, err = gemaraconv.GuidanceToMarkdown(ctx, *guidance)
     if err != nil {
         panic(err)
     }
