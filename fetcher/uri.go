@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"path/filepath"
-	"regexp"
 	"strings"
+
+	"github.com/gemaraproj/go-gemara/internal/source"
 )
 
 // URI routes to File or HTTP based on the source string.
@@ -43,23 +43,20 @@ type URI struct {
 	BasePath string
 }
 
-// schemePrefix matches a leading "<scheme>://" per RFC 3986 scheme syntax.
-var schemePrefix = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.\-]*://`)
-
-func (u *URI) Fetch(ctx context.Context, source string) (io.ReadCloser, error) {
+func (u *URI) Fetch(ctx context.Context, src string) (io.ReadCloser, error) {
 	switch {
-	case strings.HasPrefix(source, "http://"), strings.HasPrefix(source, "https://"):
-		return (&HTTP{Client: u.Client}).Fetch(ctx, source)
-	case strings.HasPrefix(source, "file://"):
-		path, err := url.PathUnescape(strings.TrimPrefix(source, "file://"))
+	case strings.HasPrefix(src, "http://"), strings.HasPrefix(src, "https://"):
+		return (&HTTP{Client: u.Client}).Fetch(ctx, src)
+	case strings.HasPrefix(src, "file://"):
+		path, err := source.FilePath(src)
 		if err != nil {
-			return nil, fmt.Errorf("invalid file URI %q: %w", source, err)
+			return nil, err
 		}
 		return (&File{}).Fetch(ctx, u.resolveLocal(path))
-	case schemePrefix.MatchString(source):
-		return nil, fmt.Errorf("unsupported URI scheme in %q", source)
+	case source.HasScheme(src):
+		return nil, fmt.Errorf("unsupported URI scheme in %q", src)
 	default:
-		return (&File{}).Fetch(ctx, u.resolveLocal(source))
+		return (&File{}).Fetch(ctx, u.resolveLocal(src))
 	}
 }
 

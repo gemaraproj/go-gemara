@@ -112,6 +112,23 @@ controls:
 		assert.NotNil(t, catalogModel.Catalog)
 	})
 
+	t.Run("Success/SpecialInputFilename", func(t *testing.T) {
+		t.Chdir(tempDir)
+		for _, name := range []string{"catalog#draft.yaml", "catalog%draft.yaml"} {
+			t.Run(name, func(t *testing.T) {
+				require.NoError(t, os.WriteFile(name, []byte(mockYAML), 0600))
+				output := name + ".json"
+
+				require.NoError(t, Catalog(name, []string{"--output", output}))
+				data, err := os.ReadFile(output)
+				require.NoError(t, err)
+				var model oscal.OscalModels
+				require.NoError(t, json.Unmarshal(data, &model))
+				require.NotNil(t, model.Catalog)
+			})
+		}
+	})
+
 	t.Run("Failure/NotExists", func(t *testing.T) {
 		err := Catalog("non-existent-file.yaml", []string{})
 		require.Error(t, err)
