@@ -1,6 +1,7 @@
 package gemaraconv
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -13,8 +14,8 @@ import (
 var emptyArtifactURIMessage = "no file associated with this alert"
 
 // ToSARIF converts a Gemara EvaluationLog to a SARIF document (v2.1.0).
-// Each AssessmentLog is emitted as a SARIF result. The rule id is derived from
-// the control id and requirement id.
+// Each AssessmentLog is emitted as a SARIF result. The rule ID is the requirement
+// ID; the rule index identifies the descriptor within its catalog and control.
 //
 // When an AssessmentLog carries Evidence with a source, each evidence item is
 // emitted as a SARIF attachment whose location URI is resolved from the
@@ -30,8 +31,8 @@ var emptyArtifactURIMessage = "no file associated with this alert"
 // Each result carries a kind reflecting its Gemara status (fail, review, open,
 // or pass); per SARIF v2.1.0 the level is only set (to "error") when the kind
 // is "fail". The originating status string is recorded in the result property
-// bag under "gemara/result", and a partial fingerprint keyed on the requirement
-// id keeps alert identity stable across runs for viewers that track results.
+// bag under "gemara/result". Partial fingerprints include the requirement ID
+// for compatibility and the scoped requirement identity to distinguish rules.
 //
 // PhysicalLocation identifies the artifact (file/repository) where the result was found.
 // LogicalLocation identifies the logical component (assessment step) that produced the result.
@@ -67,8 +68,8 @@ func ToSARIF(evaluationLog gemara.EvaluationLog, opts ...EvalOption) ([]byte, er
 	var artifacts []Artifact
 	artifactIndexMap := make(map[string]int)
 
-	// Build a simple in-memory set of rules to avoid duplicates
-	ruleIdSeen := map[string]bool{}
+	// Deduplicate descriptors by their full scoped identity.
+	ruleIndexByIdentity := make(map[string]int)
 	rules := []ReportingDescriptor{}
 
 	for _, evaluation := range evaluationLog.Evaluations {
@@ -87,7 +88,18 @@ func ToSARIF(evaluationLog gemara.EvaluationLog, opts ...EvalOption) ([]byte, er
 			}
 
 			ruleID := log.Requirement.EntryId
-			if !ruleIdSeen[ruleID] {
+			catalogReference := evaluation.Control.ReferenceId
+			if catalogReference == "" {
+				catalogReference = log.Requirement.ReferenceId
+			}
+			controlID := evaluation.Control.EntryId
+			// Length prefixes keep distinct tuples unambiguous even if IDs contain separators.
+			identity := fmt.Sprintf("%d:%s%d:%s%d:%s",
+				len(catalogReference), catalogReference,
+				len(controlID), controlID,
+				len(ruleID), ruleID)
+			ruleIndex, found := ruleIndexByIdentity[identity]
+			if !found {
 				rule := ReportingDescriptor{ID: ruleID}
 				if log.Description != "" {
 					rule.Name = log.Description
@@ -129,8 +141,9 @@ func ToSARIF(evaluationLog gemara.EvaluationLog, opts ...EvalOption) ([]byte, er
 					}
 				}
 
+				ruleIndex = len(rules)
 				rules = append(rules, rule)
-				ruleIdSeen[ruleID] = true
+				ruleIndexByIdentity[identity] = ruleIndex
 			}
 
 			kind, level := mapResultToKindLevel(log.Result)
@@ -168,15 +181,18 @@ func ToSARIF(evaluationLog gemara.EvaluationLog, opts ...EvalOption) ([]byte, er
 				attachments = buildAttachmentsFromEvidence(log.Evidence, refMap, &artifacts, artifactIndexMap, defaultArtifactURI)
 			}
 
+			digest := sha256.Sum256([]byte(identity))
 			result := ResultEntry{
 				RuleID:      ruleID,
+				RuleIndex:   &ruleIndex,
 				Kind:        kind,
 				Level:       level,
 				Message:     Message{Text: msg},
 				Locations:   locations,
 				Attachments: attachments,
 				PartialFingerprints: map[string]string{
-					"gemara/requirementId/v1": ruleID,
+					"gemara/requirementId/v1":      ruleID,
+					"gemara/controlRequirement/v1": fmt.Sprintf("%x", digest),
 				},
 				Properties: map[string]any{
 					"gemara/result": log.Result.String(),
@@ -261,6 +277,7 @@ type ReportingDescriptor struct {
 
 type ResultEntry struct {
 	RuleID              string            `json:"ruleId"`
+	RuleIndex           *int              `json:"ruleIndex,omitempty"`
 	Kind                string            `json:"kind,omitempty"`
 	Level               string            `json:"level,omitempty"`
 	Message             Message           `json:"message"`
