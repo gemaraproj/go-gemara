@@ -405,6 +405,44 @@ func TestEvaluate_MarksOutOfScopeAssessmentNotApplicable(t *testing.T) {
 	}
 }
 
+func TestEvaluate_ClearsPreviousRunWhenOutOfScope(t *testing.T) {
+	var c ControlEvaluation
+	calls := 0
+	step := func(payload any) (Result, string, ConfidenceLevel) {
+		calls++
+		payload.(*EvidenceCollector).AddEvidence(Evidence{Id: "check"})
+		return Passed, "done", High
+	}
+	a := c.AddAssessment("req", "check", []string{"A"}, []AssessmentStep{step})
+	c.Evaluate(&EvidenceCollector{}, []string{"A"})
+	if calls != 1 || a.StepsExecuted != 1 || a.Start == "" || a.End == "" || a.ConfidenceLevel != High || len(a.Evidence) != 1 {
+		t.Fatal("first evaluation did not record the expected execution state")
+	}
+
+	// A fresh collector rules out evidence carried by the payload.
+	c.Evaluate(&EvidenceCollector{}, []string{"B"})
+	if calls != 1 || a.Result != NotApplicable || c.Result != NotApplicable {
+		t.Fatalf("expected a skipped assessment, got calls=%d assessment=%v control=%v", calls, a.Result, c.Result)
+	}
+	if a.Message != "Not applicable: requirement applies to [A], evaluation requested [B]" || c.Message != a.Message {
+		t.Errorf("unexpected skip messages: assessment=%q control=%q", a.Message, c.Message)
+	}
+	if a.StepsExecuted != 0 || a.Start != "" || a.End != "" {
+		t.Errorf("skipped assessment retained steps=%d start=%q end=%q", a.StepsExecuted, a.Start, a.End)
+	}
+	if a.ConfidenceLevel != Undetermined || len(a.Evidence) != 0 {
+		t.Errorf("skipped assessment retained confidence=%v evidence=%v", a.ConfidenceLevel, a.Evidence)
+	}
+
+	c.Evaluate(&EvidenceCollector{}, []string{"A"})
+	if calls != 2 || a.Result != Passed || a.StepsExecuted != 1 || len(a.Evidence) != 1 {
+		t.Error("expected the assessment to run again when back in scope")
+	}
+	if a.ConfidenceLevel != High || a.Start == "" || a.End == "" {
+		t.Errorf("expected restored execution metadata, got confidence=%v start=%q end=%q", a.ConfidenceLevel, a.Start, a.End)
+	}
+}
+
 // TestEvaluate_AggregatesOutOfScopeAssessments verifies that an out of scope
 // assessment rolls into the control result as NotApplicable, the weakest
 // reportable result, so any applicable sibling's result wins.

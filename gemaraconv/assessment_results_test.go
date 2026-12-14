@@ -196,6 +196,34 @@ func TestEvaluationLogToOSCALAssessmentResults_ObservationMethod(t *testing.T) {
 	assert.Contains(t, obs.Methods, "TEST")
 }
 
+func TestEvaluationLogToOSCALAssessmentResults_ReusedSkippedAssessment(t *testing.T) {
+	log := makeEvaluationLog(gemara.Actor{Name: "tool", Type: gemara.Software}, nil)
+	c := log.Evaluations[0]
+	step := func(payload any) (gemara.Result, string, gemara.ConfidenceLevel) {
+		payload.(*gemara.EvidenceCollector).AddEvidence(gemara.Evidence{Id: "run-1"})
+		return gemara.Passed, "done", gemara.High
+	}
+	a := c.AddAssessment("REQ-1", "automated check", []string{"A"}, []gemara.AssessmentStep{step})
+	c.Evaluate(&gemara.EvidenceCollector{}, []string{"A"})
+	require.Len(t, a.Evidence, 1)
+
+	c.Evaluate(&gemara.EvidenceCollector{}, []string{"B"})
+	require.Equal(t, gemara.NotApplicable, a.Result)
+	log.Result = c.Result
+	ar, err := EvaluationLogToOSCALAssessmentResults(log)
+	require.NoError(t, err)
+	assertValidOSCAL(t, ar)
+	require.Len(t, ar.Results, 1)
+	require.NotNil(t, ar.Results[0].AssessmentLog)
+	require.Len(t, ar.Results[0].AssessmentLog.Entries, 1)
+	assert.Nil(t, ar.Results[0].AssessmentLog.Entries[0].End)
+	require.NotNil(t, ar.Results[0].Observations)
+	require.Len(t, *ar.Results[0].Observations, 1)
+	obs := (*ar.Results[0].Observations)[0]
+	assert.Equal(t, []string{"EXAMINE"}, obs.Methods)
+	assert.Nil(t, obs.RelevantEvidence)
+}
+
 func TestEvaluationLogToOSCALAssessmentResults_AssessmentLogEntries(t *testing.T) {
 	log := makeEvaluationLog(gemara.Actor{Name: "tool", Type: gemara.Software}, []*gemara.AssessmentLog{
 		makeAssessmentLog("REQ-1", "first check", gemara.Passed, "", nil),
