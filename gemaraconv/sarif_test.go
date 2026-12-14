@@ -1092,3 +1092,104 @@ func TestToSARIF_AttachmentRawJSON(t *testing.T) {
 	assert.NotContains(t, artLoc1, "description")
 	assert.NotContains(t, artLoc1, "properties")
 }
+
+func TestToSARIF_ScopedRuleIdentity(t *testing.T) {
+	type assessment struct {
+		catalog, control, requirement, name string
+		status                              gemara.Result
+	}
+	tests := []struct {
+		name        string
+		input       []assessment
+		wantNames   []string
+		wantIndexes []int
+		wantIDs     []string
+	}{
+		{
+			name: "shared requirement IDs across controls",
+			input: []assessment{
+				{"catalog", "CTRL-A", "REQ-1", "Check A", gemara.Failed},
+				{"catalog", "CTRL-B", "REQ-1", "Check B", gemara.Passed},
+			},
+			wantNames: []string{"Check A", "Check B"}, wantIndexes: []int{0, 1}, wantIDs: []string{"REQ-1", "REQ-1"},
+		},
+		{
+			name: "distinct requirement IDs",
+			input: []assessment{
+				{"catalog", "CTRL-A", "REQ-1", "Check A", gemara.Failed},
+				{"catalog", "CTRL-A", "REQ-2", "Check B", gemara.Passed},
+			},
+			wantNames: []string{"Check A", "Check B"}, wantIndexes: []int{0, 1}, wantIDs: []string{"REQ-1", "REQ-2"},
+		},
+		{
+			name: "repeated evaluations reuse a descriptor",
+			input: []assessment{
+				{"catalog", "CTRL-A", "REQ-1", "Check A", gemara.Failed},
+				{"catalog", "CTRL-A", "REQ-1", "Check A again", gemara.Passed},
+			},
+			wantNames: []string{"Check A"}, wantIndexes: []int{0, 0}, wantIDs: []string{"REQ-1", "REQ-1"},
+		},
+		{
+			name: "same IDs in different catalogs",
+			input: []assessment{
+				{"catalog-A", "CTRL-A", "REQ-1", "Check A", gemara.Failed},
+				{"catalog-B", "CTRL-A", "REQ-1", "Check B", gemara.Passed},
+			},
+			wantNames: []string{"Check A", "Check B"}, wantIndexes: []int{0, 1}, wantIDs: []string{"REQ-1", "REQ-1"},
+		},
+		{
+			name: "skipped assessments do not consume indexes",
+			input: []assessment{
+				{"catalog", "CTRL-A", "REQ-1", "Skipped", gemara.NotRun},
+				{"catalog", "CTRL-B", "REQ-1", "Check B", gemara.Failed},
+			},
+			wantNames: []string{"Check B"}, wantIndexes: []int{0}, wantIDs: []string{"REQ-1"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			log := gemara.EvaluationLog{Metadata: gemara.Metadata{Author: gemara.Actor{Name: "test"}}}
+			for _, item := range tt.input {
+				log.Evaluations = append(log.Evaluations, &gemara.ControlEvaluation{
+					Control: gemara.EntryMapping{ReferenceId: item.catalog, EntryId: item.control},
+					AssessmentLogs: []*gemara.AssessmentLog{{
+						Requirement: gemara.EntryMapping{EntryId: item.requirement},
+						Description: item.name,
+						Result:      item.status,
+					}},
+				})
+			}
+			data, err := ToSARIF(log)
+			require.NoError(t, err)
+			run := toSARIFReport(t, data).Runs[0]
+			require.Len(t, run.Tool.Driver.Rules, len(tt.wantNames))
+			require.Len(t, run.Results, len(tt.wantIndexes))
+			for i, name := range tt.wantNames {
+				assert.Equal(t, name, run.Tool.Driver.Rules[i].Name)
+			}
+			for i, result := range run.Results {
+				require.NotNil(t, result.RuleIndex)
+				require.Equal(t, tt.wantIndexes[i], *result.RuleIndex)
+				assert.Equal(t, tt.wantIDs[i], result.RuleID)
+				assert.Equal(t, result.RuleID, run.Tool.Driver.Rules[*result.RuleIndex].ID)
+				assert.Equal(t, result.RuleID, result.PartialFingerprints["gemara/requirementId/v1"])
+				fingerprint := result.PartialFingerprints["gemara/controlRequirement/v1"]
+				require.NotEmpty(t, fingerprint)
+				for j := 0; j < i; j++ {
+					previous := run.Results[j].PartialFingerprints["gemara/controlRequirement/v1"]
+					if tt.wantIndexes[i] == tt.wantIndexes[j] {
+						assert.Equal(t, previous, fingerprint)
+					} else {
+						assert.NotEqual(t, previous, fingerprint)
+					}
+				}
+			}
+			// The index zero must be serialized, and repeated conversions must be stable.
+			assert.Contains(t, string(data), `"ruleIndex":0`)
+			again, err := ToSARIF(log)
+			require.NoError(t, err)
+			assert.Equal(t, data, again)
+		})
+	}
+}
