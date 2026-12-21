@@ -34,90 +34,41 @@ fmt:
 	@gofmt -w .
 
 vet:
-	@echo " > Running go vet (monorepo-aware; will skip if module not present)"
-	@sh -c '\
-	if [ -d "$(REPO_ROOT)/go-gemara" ]; then \
-	  cd $(REPO_ROOT)/go-gemara && go list ./... >/dev/null 2>&1 && go vet ./... || echo "Skipping vet: no module in go-gemara"; \
-	elif [ -f "$(REPO_ROOT)/go.mod" ]; then \
-	  cd $(REPO_ROOT) && go list ./... >/dev/null 2>&1 && go vet ./... || echo "Skipping vet: module not available"; \
-	else \
-	  cd $(REPO_ROOT) && go list ./go-gemara/... >/dev/null 2>&1 && go vet ./go-gemara/... || echo "Skipping vet: package not available"; \
-	fi'
-
-
-
+	@echo " > Running go vet"
+	@go vet ./...
 
 lint:
-	@echo " > Running golangci-lint (monorepo-aware; will skip if module not present)"
-	@sh -c '\
-	if [ -d "$(REPO_ROOT)/go-gemara" ]; then \
-	  cd $(REPO_ROOT)/go-gemara && go list ./... >/dev/null 2>&1 && $(GOLANGCI_LINT) run ./... || echo "Skipping lint: no module in go-gemara"; \
-	elif [ -f "$(REPO_ROOT)/go.mod" ]; then \
-	  cd $(REPO_ROOT) && go list ./... >/dev/null 2>&1 && $(GOLANGCI_LINT) run ./... || echo "Skipping lint: module not available"; \
-	else \
-	  cd $(REPO_ROOT) && go list ./go-gemara/... >/dev/null 2>&1 && $(GOLANGCI_LINT) run ./go-gemara/... || echo "Skipping lint: package not available"; \
-	fi'
-
-
-
+	@echo " > Running golangci-lint"
+	@$(GOLANGCI_LINT) run ./...
 
 # Run unit tests
 test:
-	@echo " > Running go test (monorepo-aware; will skip if module not present)"
-	@sh -c '\
-	if [ -d "$(REPO_ROOT)/go-gemara" ]; then \
-	  cd $(REPO_ROOT)/go-gemara && if go list ./... >/dev/null 2>&1; then go test $(GOFLAGS) ./...; else echo "Skipping tests: no module in go-gemara"; fi; \
-	elif [ -f "$(REPO_ROOT)/go.mod" ]; then \
-	  cd $(REPO_ROOT) && if go list ./... >/dev/null 2>&1; then go test $(GOFLAGS) ./...; else echo "Skipping tests: module not available"; fi; \
-	else \
-	  cd $(REPO_ROOT) && if go list ./go-gemara/... >/dev/null 2>&1; then go test $(GOFLAGS) ./go-gemara/...; else echo "Skipping tests: package not available"; fi; \
-	fi'
-
-
-
+	@echo " > Running go test"
+	@go test $(GOFLAGS) ./...
 
 # Run tests and write coverage
 testcov:
-	@echo " > Running tests with coverage (monorepo-aware; will skip if module not present)"
-	@sh -c '\
-	if [ -d "$(REPO_ROOT)/go-gemara" ]; then \
-	  cd $(REPO_ROOT)/go-gemara && if go list ./... >/dev/null 2>&1; then go test $(GOFLAGS) ./... -coverprofile=$(abspath $(COVERFILE)) -covermode=count; else echo "Skipping testcov: no module in go-gemara"; fi; \
-	elif [ -f "$(REPO_ROOT)/go.mod" ]; then \
-	  cd $(REPO_ROOT) && if go list ./... >/dev/null 2>&1; then go test $(GOFLAGS) ./... -coverprofile=$(abspath $(COVERFILE)) -covermode=count; else echo "Skipping testcov: module not available"; fi; \
-	else \
-	  cd $(REPO_ROOT) && if go list ./go-gemara/... >/dev/null 2>&1; then go test $(GOFLAGS) ./go-gemara/... -coverprofile=$(abspath $(COVERFILE)) -covermode=count; else echo "Skipping testcov: package not available"; fi; \
-	fi'
+	@echo " > Running tests with coverage"
+	@go test $(GOFLAGS) ./... -coverprofile=$(abspath $(COVERFILE)) -covermode=count
 	@echo " > Coverage summary:"
 	@sh -c 'if [ -f "$(abspath $(COVERFILE))" ]; then go tool cover -func=$(abspath $(COVERFILE)) | grep total || true; else echo "No coverage file generated"; fi'
 
 
 
 race:
-	@echo " > Running tests with race detector (monorepo-aware; will skip if module not present)"
-	@sh -c '\
-	if [ -d "$(REPO_ROOT)/go-gemara" ]; then \
-	  cd $(REPO_ROOT)/go-gemara && if go list ./... >/dev/null 2>&1; then go test -race ./...; else echo "Skipping race: no module in go-gemara"; fi; \
-	elif [ -f "$(REPO_ROOT)/go.mod" ]; then \
-	  cd $(REPO_ROOT) && if go list ./... >/dev/null 2>&1; then go test -race ./...; else echo "Skipping race: module not available"; fi; \
-	else \
-	  cd $(REPO_ROOT) && if go list ./go-gemara/... >/dev/null 2>&1; then go test -race ./go-gemara/...; else echo "Skipping race: package not available"; fi; \
-	fi'
-
+	@echo " > Running tests with race detector"
+	@go test -race ./...
 
 # Check coverage threshold (requires testcov)
 coverage-check:
 	@echo " > Checking coverage threshold ($(TESTCOVERAGE_THRESHOLD)%)"
-	@sh -c "COVFILE='$(abspath $(COVERFILE))'; \
-	if [ ! -f \"$$COVFILE\" ]; then \
-	  echo \"$$COVFILE not found; skipping coverage-check (run make testcov first to create coverage file)\"; exit 0; \
-	fi; \
-	cov=$$(go tool cover -func=$$COVFILE | awk '/total/ {gsub("%","",$$3); print $$3}'); \
-	comp=$$(awk -v c=\"$$cov\" -v t=\"$(TESTCOVERAGE_THRESHOLD)\" 'BEGIN { if (c+0 < t+0) print 1; else print 0 }'); \
-	if [ \"$$comp\" -eq 1 ]; then \
-	  echo \"Coverage $$cov% is below threshold $(TESTCOVERAGE_THRESHOLD)%\"; exit 1; \
+	@test -f "$(abspath $(COVERFILE))" || { echo "$(abspath $(COVERFILE)) not found (run make testcov first to create it)"; exit 1; }
+	@cov=$$(go tool cover -func="$(abspath $(COVERFILE))" | awk '/total/ {gsub("%","",$$3); print $$3}'); \
+	if awk -v c="$$cov" -v t="$(TESTCOVERAGE_THRESHOLD)" 'BEGIN { exit !(c+0 < t+0) }'; then \
+	  echo "Coverage $$cov% is below threshold $(TESTCOVERAGE_THRESHOLD)%"; exit 1; \
 	else \
-	  echo \"Coverage $$cov% meets threshold $(TESTCOVERAGE_THRESHOLD)%\"; \
-	fi"
+	  echo "Coverage $$cov% meets threshold $(TESTCOVERAGE_THRESHOLD)%"; \
+	fi
 
 
 # Build CLI binaries listed in BINS
