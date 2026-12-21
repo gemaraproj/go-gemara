@@ -8,7 +8,7 @@ type AuditLog struct {
 	Metadata Metadata `json:"metadata" yaml:"metadata"`
 
 	// owner defines the RACI roles responsible for managing the audit
-	Owner RACI `json:"owner,omitempty" yaml:"owner,omitempty"`
+	Owner RACI `json:"owner,omitempty,omitzero" yaml:"owner,omitempty"`
 
 	// summary provides the high-level conclusion
 	Summary string `json:"summary" yaml:"summary"`
@@ -65,7 +65,7 @@ type Datetime string
 // Actor represents an entity (human or tool) that performs actions in evaluations
 type Actor struct {
 	// contact is contact information for the actor
-	Contact Contact `json:"contact,omitempty" yaml:"contact,omitempty"`
+	Contact Contact `json:"contact,omitempty,omitzero" yaml:"contact,omitempty"`
 
 	// id uniquely identifies the entity and allows this entry to be referenced by other elements
 	Id string `json:"id" yaml:"id"`
@@ -168,7 +168,7 @@ type Resource struct {
 	Name string `json:"name" yaml:"name"`
 
 	// owner is the contact information for the person or group responsible for managing or owning this resource
-	Owner Contact `json:"owner,omitempty" yaml:"owner,omitempty"`
+	Owner Contact `json:"owner,omitempty,omitzero" yaml:"owner,omitempty"`
 
 	// type specifies the type of entity interacting in the workflow
 	Type EntityType `json:"type" yaml:"type"`
@@ -386,10 +386,10 @@ type AssessmentFinding struct {
 	Result Result `json:"result" yaml:"result"`
 
 	// requirement maps to the Layer 2 assessment requirement that was evaluated
-	Requirement EntryMapping `json:"requirement,omitempty" yaml:"requirement,omitempty"`
+	Requirement EntryMapping `json:"requirement,omitempty,omitzero" yaml:"requirement,omitempty"`
 
 	// plan maps to the Policy assessment plan that was executed
-	Plan EntryMapping `json:"plan,omitempty" yaml:"plan,omitempty"`
+	Plan EntryMapping `json:"plan,omitempty,omitzero" yaml:"plan,omitempty"`
 
 	// log maps to the EvaluationLog entry containing the finding
 	Log EntryMapping `json:"log" yaml:"log"`
@@ -674,9 +674,9 @@ type Policy struct {
 
 	Imports Imports `json:"imports" yaml:"imports"`
 
-	ImplementationPlan ImplementationPlan `json:"implementation-plan,omitempty" yaml:"implementation-plan,omitempty"`
+	ImplementationPlan ImplementationPlan `json:"implementation-plan,omitempty,omitzero" yaml:"implementation-plan,omitempty"`
 
-	Risks Risks `json:"risks,omitempty" yaml:"risks,omitempty"`
+	Risks Risks `json:"risks,omitempty,omitzero" yaml:"risks,omitempty"`
 
 	Adherence Adherence `json:"adherence" yaml:"adherence"`
 }
@@ -685,7 +685,7 @@ type Policy struct {
 type Scope struct {
 	In Dimensions `json:"in" yaml:"in"`
 
-	Out Dimensions `json:"out,omitempty" yaml:"out,omitempty"`
+	Out Dimensions `json:"out,omitempty,omitzero" yaml:"out,omitempty"`
 }
 
 // Dimensions specify the applicability criteria for a policy
@@ -817,7 +817,7 @@ type AcceptedRisk struct {
 	Risk EntryMapping `json:"risk" yaml:"risk"`
 
 	// scope defines where the risk acceptance applies
-	Scope Scope `json:"scope,omitempty" yaml:"scope,omitempty"`
+	Scope Scope `json:"scope,omitempty,omitzero" yaml:"scope,omitempty"`
 
 	// justification explains why the risk is accepted
 	Justification string `json:"justification,omitempty" yaml:"justification,omitempty"`
@@ -846,7 +846,7 @@ type AcceptedMethod struct {
 
 	Description string `json:"description,omitempty" yaml:"description,omitempty"`
 
-	Executor Actor `json:"executor,omitempty" yaml:"executor,omitempty"`
+	Executor Actor `json:"executor,omitempty,omitzero" yaml:"executor,omitempty"`
 }
 
 // AssessmentPlan defines how a specific assessment requirement is evaluated.
@@ -957,7 +957,7 @@ type Evidence struct {
 	Payload any `json:"payload,omitempty" yaml:"payload,omitempty"`
 
 	// source identifies the artifact or system from which this evidence was collected
-	Source EvidenceMapping `json:"source,omitempty" yaml:"source,omitempty"`
+	Source EvidenceMapping `json:"source,omitempty,omitzero" yaml:"source,omitempty"`
 
 	// description explains what this evidence represents
 	Description string `json:"description,omitempty" yaml:"description,omitempty"`
@@ -1041,7 +1041,7 @@ type Risk struct {
 	Rank int64 `json:"rank,omitempty" yaml:"rank,omitempty"`
 
 	// owner defines the RACI roles responsible for managing this risk
-	Owner RACI `json:"owner,omitempty" yaml:"owner,omitempty"`
+	Owner RACI `json:"owner,omitempty,omitzero" yaml:"owner,omitempty"`
 
 	// impact describes the business or operational impact
 	Impact string `json:"impact,omitempty" yaml:"impact,omitempty"`
