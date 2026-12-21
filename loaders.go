@@ -22,6 +22,7 @@ type TypeMeta struct {
 
 // DetectType parses only the metadata.type field from raw artifact data,
 // returning the ArtifactType without requiring a full unmarshal.
+// Unrecognized types are returned without error (check [ArtifactType.IsUnrecognized]).
 func DetectType(data []byte) (ArtifactType, error) {
 	var tm TypeMeta
 	if err := codec.UnmarshalYAML(data, &tm); err != nil {
@@ -39,6 +40,8 @@ func DetectType(data []byte) (ArtifactType, error) {
 // Gemara schema decode into the types this version supports; the unknown
 // keys are dropped rather than preserved, so re-serializing writes only
 // the schema version this library is at.
+//
+// Unrecognized enum values are preserved for round-tripping; use [CheckEnums] to reject them.
 func Decode[T any](data []byte) (*T, error) {
 	var target T
 	if err := codec.UnmarshalYAML(data, &target); err != nil {
