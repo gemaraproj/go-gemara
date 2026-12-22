@@ -13,6 +13,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/gemaraproj/go-gemara/fetcher"
@@ -21,6 +23,43 @@ import (
 )
 
 var fileFetcher = &fetcher.File{}
+
+func TestLoad_LocalPaths(t *testing.T) {
+	data, err := os.ReadFile("test-data/good-ccc.yaml")
+	require.NoError(t, err)
+	dir := t.TempDir()
+	t.Chdir(dir)
+	require.NoError(t, os.Mkdir("dir#1", 0700))
+
+	paths := []struct{ name, path string }{
+		{"relative hash", "catalog#draft.yaml"},
+		{"relative percent", "catalog%draft.yaml"},
+		{"hash in directory", filepath.Join("dir#1", "catalog.yaml")},
+		{"absolute hash", filepath.ToSlash(filepath.Join(dir, "absolute#draft.yaml"))},
+		{"absolute percent", filepath.ToSlash(filepath.Join(dir, "absolute%draft.yaml"))},
+	}
+	for _, tt := range paths {
+		require.NoError(t, os.WriteFile(tt.path, data, 0600))
+	}
+	for name, f := range map[string]Fetcher{"File": fileFetcher, "URI": &fetcher.URI{}} {
+		for _, tt := range paths {
+			t.Run(name+"/"+tt.name, func(t *testing.T) {
+				catalog, err := Load[ControlCatalog](t.Context(), f, tt.path)
+				require.NoError(t, err)
+				assert.Equal(t, "FINOS-CCC", catalog.Metadata.Id)
+			})
+		}
+	}
+}
+
+func TestLoad_FileURI(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "catalog#1.json"), []byte(`{"title":"example"}`), 0600))
+
+	catalog, err := Load[ControlCatalog](t.Context(), &fetcher.URI{BasePath: dir}, "file://catalog%231.json")
+	require.NoError(t, err)
+	assert.Equal(t, "example", catalog.Title)
+}
 
 // ============================================================================
 // Policy Tests
