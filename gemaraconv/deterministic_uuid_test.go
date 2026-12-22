@@ -785,8 +785,10 @@ func TestOptionalSegments_CannotShiftBoundaries(t *testing.T) {
 						Requirement: gemara.EntryMapping{EntryId: "e"},
 						Description: "check",
 						Result:      gemara.Passed,
-						Steps:       []gemara.AssessmentStep{func(interface{}) (gemara.Result, string, gemara.ConfidenceLevel) { return gemara.Passed, "", gemara.Medium }},
-						Plan:        &gemara.EntryMapping{EntryId: "q"},
+						Steps: []gemara.AssessmentStep{func(interface{}) (gemara.Result, string, gemara.ConfidenceLevel) {
+							return gemara.Passed, "", gemara.Medium
+						}},
+						Plan: &gemara.EntryMapping{EntryId: "q"},
 					},
 				},
 			},

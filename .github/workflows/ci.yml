@@ -35,6 +35,9 @@ jobs:
         with:
           go-version: stable
 
+      - name: Check formatting
+        run: make fmtcheck
+
       - name: Setup Cue
         run: go install cuelang.org/go/cmd/cue@v0.17.0-0.dev.0.20260320151706-d267795de4d3
 
