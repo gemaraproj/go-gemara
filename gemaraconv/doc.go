@@ -2,10 +2,10 @@
 // into various standard formats.
 //
 // Primary API (strconv-style):
-//   - Direct functions: ToSARIF(), CatalogToOSCAL(), CatalogToMarkdown(), GuidanceToOSCAL(), GuidanceToMarkdown()
+//   - Direct functions: ToSARIF(), CatalogToOSCAL(), CatalogToMarkdown(), GuidanceToOSCAL(), GuidanceToMarkdown(), PolicyToOSCAL()
 //
 // Fluent Wrappers (for IDE discoverability):
-//   - EvaluationLog(), ControlCatalog(), GuidanceCatalog()
+//   - EvaluationLog(), ControlCatalog(), GuidanceCatalog(), Policy()
 //   - Thin wrappers that delegate to the primary functions
 //
 // # UUID Generation
@@ -19,7 +19,8 @@
 // metadata.Version with the same fallback, and it and its Result also include
 // metadata.Date so their UUIDs rotate with the date rather than per run.
 // Party UUIDs key on Actor.Id, falling back to the author's name and entity
-// type when the id is absent.
+// type when the id is absent. Policy contacts have no id, so their party UUIDs
+// key on name and email.
 // Assessment assembly UUIDs split by scope: finding, observation, and
 // log-entry UUIDs include the log ID for per-document uniqueness, while
 // resource and inventory-item UUIDs intentionally omit it so they match
@@ -32,6 +33,7 @@
 //
 //	sarifBytes, err := gemaraconv.ToSARIF(log, gemaraconv.WithArtifactURI("file.md"), gemaraconv.WithCatalog(catalog))
 //	oscalCatalog, err := gemaraconv.CatalogToOSCAL(catalog, gemaraconv.WithVersion("1.0"))
+//	oscalProfile, err := gemaraconv.PolicyToOSCAL(policy, gemaraconv.WithOSCALImports(map[string]string{"CCC": "ccc.json"}))
 //	md, err := gemaraconv.CatalogToMarkdown(ctx, catalog, gemaraconv.WithTOC(true), gemaraconv.WithLexiconAutolink(&fetcher.URI{}))
 //	// Or pass list-shaped entries: WithInlineLexicon([]gemaraconv.InlineLexiconTerm{...})
 //	converter := gemaraconv.EvaluationLog(log)
