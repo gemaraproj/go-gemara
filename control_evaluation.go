@@ -23,8 +23,9 @@ func (c *ControlEvaluation) AddAssessment(requirementId string, description stri
 // Consequently, a later sibling's steps may produce side effects after an earlier assessment fails;
 // each assessment retains its own step-level fail-fast behavior.
 // An assessment whose applicability matches none of the userApplicability values is not run. It is
-// recorded as NotApplicable with a message naming both lists, and rolls into the control result like
-// any other assessment, so a control where nothing applies is NotApplicable.
+// recorded as NotApplicable with no execution data from prior runs and a message naming both lists.
+// It rolls into the control result like any other assessment, so a control where nothing applies
+// is NotApplicable.
 // The targetData is the data that the assessment will be run against. The userApplicability is a slice
 // of strings that determine when the assessment is applicable.
 func (c *ControlEvaluation) Evaluate(targetData interface{}, userApplicability []string) {
@@ -52,6 +53,12 @@ func (c *ControlEvaluation) Evaluate(targetData interface{}, userApplicability [
 		if applicable {
 			result = assessment.Run(targetData)
 		} else {
+			// Skipping Run leaves any previous execution data on the log.
+			assessment.StepsExecuted = 0
+			assessment.Start = ""
+			assessment.End = ""
+			assessment.ConfidenceLevel = Undetermined
+			assessment.Evidence = nil
 			assessment.Result = NotApplicable
 			assessment.Message = fmt.Sprintf("Not applicable: requirement applies to %v, evaluation requested %v", assessment.Applicability, userApplicability)
 			result = assessment.Result
