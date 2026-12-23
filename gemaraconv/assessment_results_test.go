@@ -494,8 +494,32 @@ func TestEvaluationLogToOSCALAssessmentResults_PartyUUIDConsistency(t *testing.T
 	assert.Equal(t, metadataPartyUUID, loggedByUUID, "metadata party UUID must match log entry party UUID")
 }
 
+func TestEvaluationLogToOSCALAssessmentResults_HumanAuthor(t *testing.T) {
+	log := makeEvaluationLog(gemara.Actor{Id: "alice", Name: "Alice", Type: gemara.Human}, []*gemara.AssessmentLog{
+		makeAssessmentLog("REQ-1", "check", gemara.Passed, "", nil),
+	})
+
+	ar, err := EvaluationLogToOSCALAssessmentResults(log)
+	require.NoError(t, err)
+
+	require.NotNil(t, ar.Metadata.Parties)
+	require.Len(t, *ar.Metadata.Parties, 1)
+	assert.Equal(t, "person", (*ar.Metadata.Parties)[0].Type)
+
+	result := ar.Results[0]
+	require.NotNil(t, result.Findings)
+	require.NotNil(t, (*result.Findings)[0].Origins)
+	assert.Equal(t, "party", (*(*result.Findings)[0].Origins)[0].Actors[0].Type)
+
+	require.NotNil(t, result.Observations)
+	require.NotNil(t, (*result.Observations)[0].Origins)
+	assert.Equal(t, "party", (*(*result.Observations)[0].Origins)[0].Actors[0].Type)
+
+	assertValidOSCAL(t, ar)
+}
+
 func TestMapActorType(t *testing.T) {
-	assert.Equal(t, "person", mapActorType(gemara.Human))
+	assert.Equal(t, "party", mapActorType(gemara.Human))
 	assert.Equal(t, "tool", mapActorType(gemara.Software))
 	assert.Equal(t, "tool", mapActorType(gemara.SoftwareAssisted))
 }

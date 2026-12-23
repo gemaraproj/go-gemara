@@ -538,7 +538,9 @@ func sanitizeTitle(s string) string {
 func mapActorType(t gemara.EntityType) string {
 	switch t {
 	case gemara.Human:
-		return "person"
+		// OSCAL origin-actor.type permits "tool", "assessment-platform", or "party";
+		// the referenced metadata party carries "person".
+		return "party"
 	default:
 		return "tool"
 	}
