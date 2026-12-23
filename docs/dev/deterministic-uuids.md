@@ -205,7 +205,8 @@ diffs readable: only the root, the Result, and any changed content move.
 - **Conflicting mapping references are rejected.** A repeated mapping reference ID
   with the same title and URL is deduplicated. A repeated ID with a different
   title or URL returns an error, since one back-matter resource cannot represent
-  two distinct sources.
+  two distinct sources. `MappingDocumentToOSCAL` also compares the version, which
+  it writes on the resource.
 - **Empty log metadata and target ids are rejected.**
   `EvaluationLogToOSCALAssessmentResults` returns an error when
   `metadata.id` or `target.id` is empty. Both key identity-bearing assembly
@@ -213,6 +214,10 @@ diffs readable: only the root, the Result, and any changed content move.
   inventory items on the target id), so a log that omits them would silently
   share those UUIDs with every other unidentified log or target evaluating
   the same subjects.
+- **Mapping documents need a metadata id.** `MappingDocumentToOSCAL` returns an
+  error when `metadata.id` is empty. Every UUID in the collection except those of
+  the party and the resources derives from it, so two documents without one could
+  share them.
 - **Catalog and guidance roots tolerate an empty metadata id.** The CUE
   schema requires `metadata.id` but permits an empty value, and go-gemara
   keeps conversion lenient — strict schema validation belongs to `cue vet`

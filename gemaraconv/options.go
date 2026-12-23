@@ -256,7 +256,8 @@ func WithHybridMethod() MappingOption {
 
 // WithReverseMappingDocument supplies the reverse-direction MappingDocument
 // to compute target-gap-summary. The reverse mapping's source must match the
-// forward mapping's target and vice versa.
+// forward mapping's target and vice versa, with the same entry types and
+// reference versions.
 func WithReverseMappingDocument(doc gemara.MappingDocument) MappingOption {
 	return func(o *mappingOpts) {
 		o.reverseDoc = &doc

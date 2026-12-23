@@ -5,6 +5,7 @@ package gemaraconv
 import (
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -147,6 +148,22 @@ func MappingDocumentToOSCAL(doc gemara.MappingDocument, opts ...MappingOption) (
 	}
 
 	docId := url.PathEscape(doc.Metadata.Id)
+	mappedSources, mappedTargets := mappedEntries(maps)
+	sourceGaps := unmappedEntries(doc.Mappings, mappedSources)
+	sourceGapSummary, err := buildGapSummary(sourceGaps, fmt.Sprintf("gemara:%s/source-gap-summary", docId))
+	if err != nil {
+		return oscal12.MappingCollection{}, err
+	}
+
+	var targetGaps []gemara.Mapping
+	if options.reverseDoc != nil {
+		targetGaps = unmappedEntries(options.reverseDoc.Mappings, mappedTargets)
+	}
+	targetGapSummary, err := buildGapSummary(targetGaps, fmt.Sprintf("gemara:%s/target-gap-summary", docId))
+	if err != nil {
+		return oscal12.MappingCollection{}, fmt.Errorf("reverse mapping document: %w", err)
+	}
+
 	mapping := oscal12.Mapping{
 		UUID: uuid.NewUUIDWithSource(fmt.Sprintf("gemara:%s/mapping", docId)),
 		// The resources point at their back-matter entries rather than at
@@ -164,8 +181,9 @@ func MappingDocumentToOSCAL(doc gemara.MappingDocument, opts ...MappingOption) (
 		},
 		Maps:              maps,
 		MatchingRationale: matchingRationale,
-		SourceGapSummary:  buildGapSummary(doc.Mappings, fmt.Sprintf("gemara:%s/source-gap-summary", docId)),
-		TargetGapSummary:  buildTargetGapSummary(options.reverseDoc, fmt.Sprintf("gemara:%s/target-gap-summary", docId)),
+		SourceGapSummary:  sourceGapSummary,
+		TargetGapSummary:  targetGapSummary,
+		Remarks:           gapRemarks(append(sourceGaps, targetGaps...)),
 	}
 
 	method := options.methodOverride
@@ -227,6 +245,30 @@ func validateReverseDocument(forward, reverse gemara.MappingDocument) error {
 	if forward.TargetReference.ReferenceId != reverse.SourceReference.ReferenceId {
 		return fmt.Errorf("reverse source-reference %q does not match forward target-reference %q",
 			reverse.SourceReference.ReferenceId, forward.TargetReference.ReferenceId)
+	}
+	if forward.SourceReference.EntryType != reverse.TargetReference.EntryType {
+		return fmt.Errorf("reverse target entry type %s does not match forward source entry type %s",
+			reverse.TargetReference.EntryType, forward.SourceReference.EntryType)
+	}
+	if forward.TargetReference.EntryType != reverse.SourceReference.EntryType {
+		return fmt.Errorf("reverse source entry type %s does not match forward target entry type %s",
+			reverse.SourceReference.EntryType, forward.TargetReference.EntryType)
+	}
+	// Another version of an artifact can have other entries, so its gaps
+	// aren't the gaps of this mapping.
+	for _, refId := range []string{forward.SourceReference.ReferenceId, forward.TargetReference.ReferenceId} {
+		forwardRef, err := resolveMappingReference(forward.Metadata.MappingReferences, refId)
+		if err != nil {
+			return err
+		}
+		reverseRef, err := resolveMappingReference(reverse.Metadata.MappingReferences, refId)
+		if err != nil {
+			return err
+		}
+		if forwardRef.Version != reverseRef.Version {
+			return fmt.Errorf("reverse mapping reference %q has version %q, but the forward one has %q",
+				refId, reverseRef.Version, forwardRef.Version)
+		}
 	}
 	return nil
 }
@@ -386,33 +428,74 @@ func joinRemarks(remarks ...string) string {
 	return strings.Join(paragraphs, "\n\n")
 }
 
-// buildGapSummary lists the sources of the no-match mappings, each once.
-// uuidSource is the source of the summary's deterministic UUID.
-func buildGapSummary(mappings []gemara.Mapping, uuidSource string) *oscal12.GapSummary {
-	var unmappedIds []string
-	seen := map[string]bool{}
-	for _, m := range mappings {
-		if m.Relationship == gemara.RelNoMatch && !seen[m.Source] {
-			seen[m.Source] = true
-			unmappedIds = append(unmappedIds, m.Source)
+// mappedEntries returns the source and target ids in the maps.
+func mappedEntries(maps []oscal12.Map) (sources, targets map[string]bool) {
+	sources, targets = map[string]bool{}, map[string]bool{}
+	for _, m := range maps {
+		for _, item := range m.Sources {
+			sources[item.IDRef] = true
+		}
+		for _, item := range m.Targets {
+			targets[item.IDRef] = true
 		}
 	}
+	return sources, targets
+}
+
+// unmappedEntries returns the mappings that mark their source as a gap. OSCAL's
+// gap summary is for controls that aren't mapped at all, so a source that one
+// of the maps covers is left out.
+func unmappedEntries(mappings []gemara.Mapping, mapped map[string]bool) []gemara.Mapping {
+	var gaps []gemara.Mapping
+	for _, m := range mappings {
+		if m.Relationship == gemara.RelNoMatch && !mapped[m.Source] {
+			gaps = append(gaps, m)
+		}
+	}
+	return gaps
+}
+
+// oscalToken is the pattern OSCAL requires of the control ids in a gap
+// summary. The ids in a map can be any string.
+var oscalToken = regexp.MustCompile(`^(\p{L}|_)(\p{L}|\p{N}|[.\-_])*$`)
+
+// buildGapSummary lists the sources of the gaps, each once. uuidSource is the
+// source of the summary's deterministic UUID.
+func buildGapSummary(gaps []gemara.Mapping, uuidSource string) (*oscal12.GapSummary, error) {
+	var unmappedIds []string
+	seen := map[string]bool{}
+	for _, m := range gaps {
+		if seen[m.Source] {
+			continue
+		}
+		if !oscalToken.MatchString(m.Source) {
+			return nil, fmt.Errorf("mapping %q source %q can't be listed as unmapped: OSCAL control ids must start with "+
+				"a letter or underscore, and contain only letters, numbers, periods, hyphens and underscores", m.Id, m.Source)
+		}
+		seen[m.Source] = true
+		unmappedIds = append(unmappedIds, m.Source)
+	}
 	if len(unmappedIds) == 0 {
-		return nil
+		return nil, nil
 	}
 	return &oscal12.GapSummary{
 		UUID: uuid.NewUUIDWithSource(uuidSource),
 		UnmappedControls: []oscal12.SelectControlById{
 			{WithIds: &unmappedIds},
 		},
-	}
+	}, nil
 }
 
-func buildTargetGapSummary(reverseDoc *gemara.MappingDocument, uuidSource string) *oscal12.GapSummary {
-	if reverseDoc == nil {
-		return nil
+// gapRemarks joins the gaps' remarks, each after the id it is about. They go in
+// the mapping's remarks, since OSCAL's gap summary has none of its own.
+func gapRemarks(gaps []gemara.Mapping) string {
+	var remarks []string
+	for _, m := range gaps {
+		if m.Remarks != "" {
+			remarks = append(remarks, fmt.Sprintf("%s: %s", m.Source, m.Remarks))
+		}
 	}
-	return buildGapSummary(reverseDoc.Mappings, uuidSource)
+	return joinRemarks(remarks...)
 }
 
 // mappingResourceUUID is the UUID of the back-matter resource written for the
@@ -424,7 +507,8 @@ func mappingResourceUUID(refId string) string {
 // buildMappingBackMatter writes a back-matter resource per mapping reference.
 // A resource's UUID comes from the reference id, so, as in the guidance
 // conversion, a reference without an id is skipped, an exact repeat is
-// written once, and an id repeated with a different title or URL fails.
+// written once, and an id repeated with a different title or URL fails. So does
+// one repeated with a different version, since the resource states it.
 func buildMappingBackMatter(refs []gemara.MappingReference) (*oscal12.BackMatter, error) {
 	var resources []oscal12.Resource
 	kept := make(map[string]gemara.MappingReference, len(refs))
@@ -433,29 +517,33 @@ func buildMappingBackMatter(refs []gemara.MappingReference) (*oscal12.BackMatter
 			continue
 		}
 		if first, exists := kept[ref.Id]; exists {
-			if ref.Title != first.Title || ref.Url != first.Url {
-				return nil, fmt.Errorf("mapping reference %s is duplicated with a different title or url", ref.Id)
+			if ref.Title != first.Title || ref.Url != first.Url || ref.Version != first.Version {
+				return nil, fmt.Errorf("mapping reference %s is duplicated with a different title, version or url", ref.Id)
 			}
 			continue
 		}
 		kept[ref.Id] = ref
+		props := []oscal12.Property{
+			{
+				Name:  "id",
+				Value: ref.Id,
+				Ns:    oscalUtils.GemaraNamespace,
+			},
+		}
+		if ref.Version != "" {
+			// OSCAL defines this property for resources, so it needs no ns.
+			props = append(props, oscal12.Property{Name: "version", Value: ref.Version})
+		}
 		resource := oscal12.Resource{
 			UUID:        mappingResourceUUID(ref.Id),
 			Title:       ref.Title,
 			Description: ref.Description,
-			Props: &[]oscal12.Property{
-				{
-					Name:  "id",
-					Value: ref.Id,
-					Ns:    oscalUtils.GemaraNamespace,
-				},
-			},
-			Rlinks: &[]oscal12.ResourceLink{
-				{Href: ref.Url},
-			},
-			Citation: &oscal12.Citation{
-				Text: fmt.Sprintf("*%s*. %s", ref.Title, ref.Url),
-			},
+			Props:       &props,
+			Citation:    &oscal12.Citation{Text: fmt.Sprintf("*%s*.", ref.Title)},
+		}
+		if ref.Url != "" {
+			resource.Rlinks = &[]oscal12.ResourceLink{{Href: ref.Url}}
+			resource.Citation.Text += " " + ref.Url
 		}
 		resources = append(resources, resource)
 	}

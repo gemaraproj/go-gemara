@@ -316,6 +316,7 @@ func TestMappingDocumentToOSCAL_SourceGap(t *testing.T) {
 
 	// no target-gap without reverse mapping
 	assert.Nil(t, result.Mappings.TargetGapSummary)
+	assertValidMappingCollection(t, result)
 }
 
 func TestMappingDocumentToOSCAL_TargetGap(t *testing.T) {
@@ -359,6 +360,87 @@ func TestMappingDocumentToOSCAL_TargetGap(t *testing.T) {
 	assert.NotNil(t, result.Mappings.TargetGapSummary)
 	ids := *result.Mappings.TargetGapSummary.UnmappedControls[0].WithIds
 	assert.Equal(t, []string{"CC-99"}, ids)
+	assertValidMappingCollection(t, result)
+}
+
+// newTestReverseDocument is newTestMappingDocument turned around, with these mappings.
+func newTestReverseDocument(mappings ...gemara.Mapping) gemara.MappingDocument {
+	doc := newTestMappingDocument()
+	doc.SourceReference, doc.TargetReference = doc.TargetReference, doc.SourceReference
+	doc.Mappings = mappings
+	return doc
+}
+
+func TestMappingDocumentToOSCAL_GapLeavesOutMappedEntries(t *testing.T) {
+	noMatch := func(id, source string) gemara.Mapping {
+		return gemara.Mapping{Id: id, Source: source, Relationship: gemara.RelNoMatch}
+	}
+
+	t.Run("some are mapped", func(t *testing.T) {
+		doc := newTestMappingDocument()
+		doc.Mappings = append(doc.Mappings, noMatch("map-2", "AC-01"), noMatch("map-3", "AC-02"))
+		reverse := newTestReverseDocument(noMatch("rev-1", "CC-01"), noMatch("rev-2", "CC-02"))
+
+		result, err := MappingDocumentToOSCAL(doc, WithReverseMappingDocument(reverse))
+		require.NoError(t, err)
+		require.NotNil(t, result.Mappings.SourceGapSummary)
+		assert.Equal(t, []string{"AC-02"}, *result.Mappings.SourceGapSummary.UnmappedControls[0].WithIds)
+		require.NotNil(t, result.Mappings.TargetGapSummary)
+		assert.Equal(t, []string{"CC-02"}, *result.Mappings.TargetGapSummary.UnmappedControls[0].WithIds)
+		assertValidMappingCollection(t, result)
+	})
+	t.Run("all are mapped", func(t *testing.T) {
+		doc := newTestMappingDocument()
+		doc.Mappings = append(doc.Mappings, noMatch("map-2", "AC-01"))
+		reverse := newTestReverseDocument(noMatch("rev-1", "CC-01"))
+
+		result, err := MappingDocumentToOSCAL(doc, WithReverseMappingDocument(reverse))
+		require.NoError(t, err)
+		assert.Nil(t, result.Mappings.SourceGapSummary)
+		assert.Nil(t, result.Mappings.TargetGapSummary)
+		assertValidMappingCollection(t, result)
+	})
+}
+
+func TestMappingDocumentToOSCAL_GapIdNotAToken(t *testing.T) {
+	for _, id := range []string{"6.2.1", "AC-2(1)", "AC 2", ""} {
+		t.Run(id, func(t *testing.T) {
+			gap := gemara.Mapping{Id: "gap-1", Source: id, Relationship: gemara.RelNoMatch}
+
+			doc := newTestMappingDocument()
+			doc.Mappings = append(doc.Mappings, gap)
+			_, err := MappingDocumentToOSCAL(doc)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), `mapping "gap-1" source "`+id+`" can't be listed as unmapped`)
+
+			_, err = MappingDocumentToOSCAL(newTestMappingDocument(), WithReverseMappingDocument(newTestReverseDocument(gap)))
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "reverse mapping document")
+			assert.Contains(t, err.Error(), `mapping "gap-1" source "`+id+`" can't be listed as unmapped`)
+		})
+	}
+
+	// A map can hold any id, so the same one converts when it is mapped.
+	doc := newTestMappingDocument()
+	doc.Mappings[0].Source = "6.2.1"
+	result, err := MappingDocumentToOSCAL(doc)
+	require.NoError(t, err)
+	assertValidMappingCollection(t, result)
+}
+
+func TestMappingDocumentToOSCAL_GapRemarks(t *testing.T) {
+	doc := newTestMappingDocument()
+	doc.Mappings = append(doc.Mappings,
+		gemara.Mapping{Id: "map-2", Source: "AC-02", Relationship: gemara.RelNoMatch, Remarks: "Out of scope for the target."},
+		gemara.Mapping{Id: "map-3", Source: "AC-03", Relationship: gemara.RelNoMatch},
+	)
+	reverse := newTestReverseDocument(
+		gemara.Mapping{Id: "rev-1", Source: "CC-99", Relationship: gemara.RelNoMatch, Remarks: "Specific to the target."})
+
+	result, err := MappingDocumentToOSCAL(doc, WithReverseMappingDocument(reverse))
+	require.NoError(t, err)
+	assert.Equal(t, "AC-02: Out of scope for the target.\n\nCC-99: Specific to the target.", result.Mappings.Remarks)
+	assertValidMappingCollection(t, result)
 }
 
 func TestMappingDocumentToOSCAL_ProvenanceMethodOverride(t *testing.T) {
@@ -473,6 +555,40 @@ func TestMappingDocumentToOSCAL_Errors(t *testing.T) {
 				}),
 			},
 			wantErr: "reverse",
+		},
+		{
+			name: "reverse source entry type mismatch",
+			doc:  newTestMappingDocument(),
+			opts: []MappingOption{WithReverseMappingDocument(func() gemara.MappingDocument {
+				doc := newTestReverseDocument()
+				doc.SourceReference.EntryType = gemara.EntryTypeThreat
+				return doc
+			}())},
+			wantErr: "reverse source entry type Threat does not match forward target entry type Control",
+		},
+		{
+			name: "reverse target entry type mismatch",
+			doc:  newTestMappingDocument(),
+			opts: []MappingOption{WithReverseMappingDocument(func() gemara.MappingDocument {
+				doc := newTestReverseDocument()
+				doc.TargetReference.EntryType = gemara.EntryTypeGuideline
+				return doc
+			}())},
+			wantErr: "reverse target entry type Guideline does not match forward source entry type Control",
+		},
+		{
+			name: "reverse reference version mismatch",
+			doc: func() gemara.MappingDocument {
+				doc := newTestMappingDocument()
+				doc.Metadata.MappingReferences[1].Version = "1.0"
+				return doc
+			}(),
+			opts: []MappingOption{WithReverseMappingDocument(func() gemara.MappingDocument {
+				doc := newTestReverseDocument()
+				doc.Metadata.MappingReferences[1].Version = "2.0"
+				return doc
+			}())},
+			wantErr: `reverse mapping reference "target-ref" has version "2.0", but the forward one has "1.0"`,
 		},
 	}
 
@@ -603,11 +719,7 @@ func TestMappingDocumentToOSCAL_DeterministicUUIDs(t *testing.T) {
 		},
 		gemara.Mapping{Id: "map-3", Source: "AC-03", Relationship: gemara.RelNoMatch},
 	)
-	reverse := gemara.MappingDocument{
-		SourceReference: doc.TargetReference,
-		TargetReference: doc.SourceReference,
-		Mappings:        []gemara.Mapping{{Id: "rev-1", Source: "CC-99", Relationship: gemara.RelNoMatch}},
-	}
+	reverse := newTestReverseDocument(gemara.Mapping{Id: "rev-1", Source: "CC-99", Relationship: gemara.RelNoMatch})
 
 	first, err := MappingDocumentToOSCAL(doc, WithReverseMappingDocument(reverse))
 	require.NoError(t, err)
@@ -673,7 +785,17 @@ func TestMappingDocumentToOSCAL_RepeatedReference(t *testing.T) {
 
 		_, err := MappingDocumentToOSCAL(doc)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "mapping reference source-ref is duplicated with a different title or url")
+		assert.Contains(t, err.Error(), "mapping reference source-ref is duplicated with a different title, version or url")
+	})
+	t.Run("repeat with another version fails", func(t *testing.T) {
+		doc := newTestMappingDocument()
+		repeat := doc.Metadata.MappingReferences[0]
+		repeat.Version = "2.0"
+		doc.Metadata.MappingReferences = append(doc.Metadata.MappingReferences, repeat)
+
+		_, err := MappingDocumentToOSCAL(doc)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "mapping reference source-ref is duplicated with a different title, version or url")
 	})
 }
 
@@ -689,5 +811,28 @@ func TestMappingDocumentToOSCAL_ResourcesAndDescription(t *testing.T) {
 	assert.Equal(t, "Only the 2026 edition", result.Mappings.SourceResource.Remarks)
 	assert.Equal(t, "Draft framework", result.Mappings.TargetResource.Remarks)
 	assert.Equal(t, "Maps the source catalog to the target catalog.", result.Provenance.MappingDescription)
+	assertValidMappingCollection(t, result)
+}
+
+func TestMappingDocumentToOSCAL_BackMatter(t *testing.T) {
+	doc := newTestMappingDocument()
+	doc.Metadata.MappingReferences[0].Version = "2026-02"
+	doc.Metadata.MappingReferences[1].Url = ""
+
+	result, err := MappingDocumentToOSCAL(doc)
+	require.NoError(t, err)
+	resources := *result.BackMatter.Resources
+	require.Len(t, resources, 2)
+
+	// The version is a property OSCAL defines for resources, so it has no ns.
+	assert.Contains(t, *resources[0].Props, oscal12.Property{Name: "version", Value: "2026-02"})
+	require.NotNil(t, resources[0].Rlinks)
+	assert.Equal(t, "https://example.com/source", (*resources[0].Rlinks)[0].Href)
+	assert.Equal(t, "*Source Catalog*. https://example.com/source", resources[0].Citation.Text)
+
+	// Without a version or a url, neither is written.
+	assert.Len(t, *resources[1].Props, 1)
+	assert.Nil(t, resources[1].Rlinks)
+	assert.Equal(t, "*Target Catalog*.", resources[1].Citation.Text)
 	assertValidMappingCollection(t, result)
 }
