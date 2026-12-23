@@ -52,11 +52,14 @@ func inferMappingMethod(authorType gemara.EntityType) string {
 
 // gemaraToOSCALRelationship maps Gemara relationship types to the set-theory
 // relationship tokens allowed by the OSCAL mapping model's "relationship" field.
-// No-match isn't here: those mappings become the gap summary, not maps.
+// A no-match only becomes a map when it lists targets, which says the source
+// was compared to them and is unrelated. Without targets it goes to the gap
+// summary.
 var gemaraToOSCALRelationship = map[gemara.RelationshipType]string{
 	gemara.RelEquivalent: "equivalent-to",
 	gemara.RelSubsumes:   "superset-of",
 	gemara.RelRelatesTo:  "intersects-with",
+	gemara.RelNoMatch:    "no-relationship",
 }
 
 // gemaraDirectionalRelationships have no set-theory equivalent in OSCAL. A map
@@ -314,7 +317,7 @@ func buildMappingMaps(doc gemara.MappingDocument, sourceType, targetType string)
 	// that repeats would give two maps the same UUID.
 	seen := map[string]bool{}
 	for _, m := range doc.Mappings {
-		if m.Relationship == gemara.RelNoMatch {
+		if isGap(m) {
 			continue
 		}
 
@@ -428,10 +431,22 @@ func joinRemarks(remarks ...string) string {
 	return strings.Join(paragraphs, "\n\n")
 }
 
-// mappedEntries returns the source and target ids in the maps.
+// isGap reports whether a mapping says its source has no counterpart in the
+// target artifact at all. A no-match that lists targets only says that the
+// source is unrelated to those.
+func isGap(m gemara.Mapping) bool {
+	return m.Relationship == gemara.RelNoMatch && len(m.Targets) == 0
+}
+
+// mappedEntries returns the source and target ids that the maps relate to
+// something. A no-relationship map relates its ids to nothing, so it doesn't
+// count.
 func mappedEntries(maps []oscal12.Map) (sources, targets map[string]bool) {
 	sources, targets = map[string]bool{}, map[string]bool{}
 	for _, m := range maps {
+		if m.Relationship == gemaraToOSCALRelationship[gemara.RelNoMatch] {
+			continue
+		}
 		for _, item := range m.Sources {
 			sources[item.IDRef] = true
 		}
@@ -448,7 +463,7 @@ func mappedEntries(maps []oscal12.Map) (sources, targets map[string]bool) {
 func unmappedEntries(mappings []gemara.Mapping, mapped map[string]bool) []gemara.Mapping {
 	var gaps []gemara.Mapping
 	for _, m := range mappings {
-		if m.Relationship == gemara.RelNoMatch && !mapped[m.Source] {
+		if isGap(m) && !mapped[m.Source] {
 			gaps = append(gaps, m)
 		}
 	}

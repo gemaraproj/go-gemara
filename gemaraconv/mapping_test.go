@@ -116,8 +116,7 @@ func TestGemaraRelationshipToOSCAL(t *testing.T) {
 		{name: "equivalent", rel: gemara.RelEquivalent, want: "equivalent-to"},
 		{name: "subsumes", rel: gemara.RelSubsumes, want: "superset-of"},
 		{name: "relates-to", rel: gemara.RelRelatesTo, want: "intersects-with"},
-		// No-match mappings go to the gap summary, so they never become a map.
-		{name: "no-match", rel: gemara.RelNoMatch, wantErr: true},
+		{name: "no-match", rel: gemara.RelNoMatch, want: "no-relationship"},
 		{name: "implements", rel: gemara.RelImplements, want: "implements", wantNs: oscalUtils.GemaraNamespace},
 		{name: "implemented-by", rel: gemara.RelImplementedBy, want: "implemented-by", wantNs: oscalUtils.GemaraNamespace},
 		{name: "supports", rel: gemara.RelSupports, want: "supports", wantNs: oscalUtils.GemaraNamespace},
@@ -440,6 +439,34 @@ func TestMappingDocumentToOSCAL_GapRemarks(t *testing.T) {
 	result, err := MappingDocumentToOSCAL(doc, WithReverseMappingDocument(reverse))
 	require.NoError(t, err)
 	assert.Equal(t, "AC-02: Out of scope for the target.\n\nCC-99: Specific to the target.", result.Mappings.Remarks)
+	assertValidMappingCollection(t, result)
+}
+
+func TestMappingDocumentToOSCAL_NoMatchWithTargets(t *testing.T) {
+	doc := newTestMappingDocument()
+	doc.Mappings = append(doc.Mappings, gemara.Mapping{
+		Id:           "map-2",
+		Source:       "AC-02",
+		Relationship: gemara.RelNoMatch,
+		Targets:      []gemara.MappingTarget{{EntryId: "CC-02", Rationale: "Compared and unrelated"}},
+	})
+	// CC-02 has no counterpart either. A map that says so doesn't make it mapped.
+	reverse := newTestReverseDocument(gemara.Mapping{Id: "rev-1", Source: "CC-02", Relationship: gemara.RelNoMatch})
+
+	result, err := MappingDocumentToOSCAL(doc, WithReverseMappingDocument(reverse))
+	require.NoError(t, err)
+	require.Len(t, result.Mappings.Maps, 2)
+	m := result.Mappings.Maps[1]
+	assert.Equal(t, "no-relationship", m.Relationship)
+	assert.Empty(t, m.Ns)
+	assert.Equal(t, "AC-02", m.Sources[0].IDRef)
+	assert.Equal(t, "CC-02", m.Targets[0].IDRef)
+	assert.Equal(t, "Compared and unrelated", m.Remarks)
+
+	// It was compared to one target only, so it isn't listed as unmapped.
+	assert.Nil(t, result.Mappings.SourceGapSummary)
+	require.NotNil(t, result.Mappings.TargetGapSummary)
+	assert.Equal(t, []string{"CC-02"}, *result.Mappings.TargetGapSummary.UnmappedControls[0].WithIds)
 	assertValidMappingCollection(t, result)
 }
 
