@@ -202,3 +202,22 @@ func TestURI_BasePath_Empty_BackwardCompatible(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "compat: true\n", string(data))
 }
+
+func TestURI_UppercaseScheme(t *testing.T) {
+	tmp := t.TempDir()
+	p := filepath.Join(tmp, "Data.yaml")
+	require.NoError(t, os.WriteFile(p, []byte("ok: true\n"), 0600))
+
+	f := &URI{}
+	rc, err := f.Fetch(context.Background(), "FILE://"+p)
+	require.NoError(t, err)
+	defer rc.Close() //nolint:errcheck
+
+	data, err := io.ReadAll(rc)
+	require.NoError(t, err)
+	assert.Equal(t, "ok: true\n", string(data))
+
+	_, err = f.Fetch(context.Background(), "FTP://example.com/file.yaml")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "unsupported URI scheme")
+}
