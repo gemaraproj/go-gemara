@@ -10,6 +10,8 @@ import (
 	"github.com/gemaraproj/go-gemara"
 )
 
+var controlTitleLineBreaks = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ")
+
 // CatalogToOSCAL converts a Gemara ControlCatalog to OSCAL Catalog format.
 func CatalogToOSCAL(catalog gemara.ControlCatalog, opts ...GenerateOption) (oscal.Catalog, error) {
 	options := generateOpts{}
@@ -57,7 +59,7 @@ func CatalogToOSCAL(catalog gemara.ControlCatalog, opts ...GenerateOption) (osca
 			Class:    "family",
 			Controls: nil,
 			ID:       family.Id,
-			Title:    strings.ReplaceAll(family.Description, "\n", "\\n"),
+			Title:    strings.TrimSpace(family.Title),
 		}
 
 		oscalControls := []oscal.Control{}
@@ -67,7 +69,7 @@ func CatalogToOSCAL(catalog gemara.ControlCatalog, opts ...GenerateOption) (osca
 			newCtl := oscal.Control{
 				Class: family.Id,
 				ID:    control.Id,
-				Title: strings.ReplaceAll(controlTitle, "\n", "\\n"),
+				Title: controlTitleLineBreaks.Replace(controlTitle),
 				Parts: &[]oscal.Part{
 					{
 						Name:  "statement",

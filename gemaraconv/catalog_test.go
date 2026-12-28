@@ -6,6 +6,7 @@ import (
 	oscalTypes "github.com/defenseunicorns/go-oscal/src/types/oscal-1-1-3"
 	"github.com/gemaraproj/go-gemara"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	oscalUtils "github.com/gemaraproj/go-gemara/internal/oscal"
 )
@@ -135,7 +136,31 @@ func TestFromCatalog(t *testing.T) {
 				groups := (*oscalCatalog.Groups)
 				group := groups[i]
 				assert.Equal(t, family.Id, group.ID)
+				assert.Equal(t, family.Title, group.Title)
 			}
 		})
 	}
+}
+
+func TestCatalogToOSCAL_MultilineTitles(t *testing.T) {
+	catalog := gemara.ControlCatalog{
+		Groups: []gemara.Group{
+			{Id: "AC", Title: "  Access Control\n", Description: "Controls for access management"},
+		},
+		Controls: []gemara.Control{
+			{Id: "AC-01", Group: "AC", Title: "  Access Control\nPolicy\n"},
+			{Id: "AC-02", Group: "AC", Title: "Review\r\nAccess"},
+		},
+	}
+
+	result, err := CatalogToOSCAL(catalog)
+	require.NoError(t, err)
+	require.NotNil(t, result.Groups)
+	require.Len(t, *result.Groups, 1)
+	group := (*result.Groups)[0]
+	assert.Equal(t, "Access Control", group.Title)
+	require.NotNil(t, group.Controls)
+	require.Len(t, *group.Controls, 2)
+	assert.Equal(t, "Access Control Policy", (*group.Controls)[0].Title)
+	assert.Equal(t, "Review Access", (*group.Controls)[1].Title)
 }
