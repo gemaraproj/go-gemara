@@ -921,3 +921,29 @@ func TestNamedStep(t *testing.T) {
 	assert.Equal(t, "pkg.gone", nameOnly.String())
 	assert.True(t, nameOnly.isDecoded())
 }
+
+// TestRunClearsEndWhenPrecheckFails guards issue #197: a rerun that fails
+// precheck must not keep the end time of the previous run.
+func TestRunClearsEndWhenPrecheckFails(t *testing.T) {
+	a, err := NewAssessment("REQ-1", "Check", testingApplicability, []AssessmentStep{passingAssessmentStep})
+	require.NoError(t, err)
+
+	require.Equal(t, Passed, a.Run(nil))
+	require.NotEmpty(t, a.End)
+
+	a.AddStep(nil)
+
+	require.Equal(t, Unknown, a.Run(nil))
+	assert.EqualValues(t, 0, a.StepsExecuted)
+	assert.Empty(t, a.End, "a failed rerun must not keep the previous end time")
+
+	data, err := json.Marshal(a)
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), `"end"`)
+
+	// A fresh assessment that fails the same check has no End either.
+	fresh := AssessmentLog{Requirement: a.Requirement, Description: a.Description, Applicability: a.Applicability, Steps: []AssessmentStep{nil}}
+	fresh.Run(nil)
+	assert.Equal(t, Unknown, fresh.Result)
+	assert.Empty(t, fresh.End)
+}
