@@ -101,11 +101,22 @@ with `version = "B/C"` which produces `gemara:A/B%2FC/catalog`.
 | Observation | `per-subject` | `gemara:{logId}/ref={referenceId}/entry={entryId}/req={requirementId}/plan={plan}/{occurrence}/observation` | Log ID + control mapping + requirement + plan (empty when unrecorded) + occurrence |
 | LogEntry | `per-subject` | `gemara:{logId}/ref={referenceId}/entry={entryId}/req={requirementId}/plan={plan}/{occurrence}/log-entry` | Log ID + control mapping + requirement + plan (empty when unrecorded) + occurrence |
 | InventoryItem | `per-subject` | `gemara:{target.Id}/inventory-item` | Target resource ID |
+| MappingCollection | per (id, version) | `gemara:{id}/{version}/mapping-collection` | Document ID + version |
+| Mapping | `per-subject` | `gemara:{id}/mapping` | Document ID |
+| Map | `per-subject` | `gemara:{id}/mapping={mappingId}/target={entryId}/map` | Document ID + mapping ID + target entry ID |
+| GapSummary (source) | `per-subject` | `gemara:{id}/source-gap-summary` | Document ID |
+| GapSummary (target) | `per-subject` | `gemara:{id}/target-gap-summary` | Document ID of the forward mapping |
 
 All `{field}` placeholders denote `url.PathEscape(field)` values. Catalog and
 Profile roots use `options.version` (`WithVersion`, else `metadata.Version`,
-else `"0.0.0"`). The AssessmentResults root has no version option; it uses
-`log.Metadata.Version` with the same `"0.0.0"` fallback.
+else `"0.0.0"`). The AssessmentResults and MappingCollection roots have no
+version option; they use `metadata.Version` with the same `"0.0.0"` fallback.
+
+A Gemara mapping can list several targets, but OSCAL keeps confidence and
+coverage on a map, so the conversion writes one map per target. Each map's
+source carries the mapping ID and the target entry ID, with markers as in the
+Finding source, and a mapping that lists the same target twice fails the
+conversion instead of giving two maps one UUID.
 
 The `{controlId}` segments above are the control mapping's identity, and the
 Finding, Observation, and LogEntry sources render it with a fixed marker per
@@ -194,7 +205,8 @@ diffs readable: only the root, the Result, and any changed content move.
 - **Conflicting mapping references are rejected.** A repeated mapping reference ID
   with the same title and URL is deduplicated. A repeated ID with a different
   title or URL returns an error, since one back-matter resource cannot represent
-  two distinct sources.
+  two distinct sources. `MappingDocumentToOSCAL` also compares the version, which
+  it writes on the resource.
 - **Empty log metadata and target ids are rejected.**
   `EvaluationLogToOSCALAssessmentResults` returns an error when
   `metadata.id` or `target.id` is empty. Both key identity-bearing assembly
@@ -202,6 +214,10 @@ diffs readable: only the root, the Result, and any changed content move.
   inventory items on the target id), so a log that omits them would silently
   share those UUIDs with every other unidentified log or target evaluating
   the same subjects.
+- **Mapping documents need a metadata id.** `MappingDocumentToOSCAL` returns an
+  error when `metadata.id` is empty. Every UUID in the collection except those of
+  the party and the resources derives from it, so two documents without one could
+  share them.
 - **Catalog and guidance roots tolerate an empty metadata id.** The CUE
   schema requires `metadata.id` but permits an empty value, and go-gemara
   keeps conversion lenient — strict schema validation belongs to `cue vet`

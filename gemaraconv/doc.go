@@ -2,10 +2,11 @@
 // into various standard formats.
 //
 // Primary API (strconv-style):
-//   - Direct functions: ToSARIF(), CatalogToOSCAL(), CatalogToMarkdown(), GuidanceToOSCAL(), GuidanceToMarkdown()
+//   - Direct functions: ToSARIF(), CatalogToOSCAL(), CatalogToMarkdown(), GuidanceToOSCAL(), GuidanceToMarkdown(),
+//     MappingDocumentToOSCAL()
 //
 // Fluent Wrappers (for IDE discoverability):
-//   - EvaluationLog(), ControlCatalog(), GuidanceCatalog()
+//   - EvaluationLog(), ControlCatalog(), GuidanceCatalog(), MappingDocument()
 //   - Thin wrappers that delegate to the primary functions
 //
 // # UUID Generation
