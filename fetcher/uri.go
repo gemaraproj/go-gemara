@@ -47,11 +47,18 @@ type URI struct {
 var schemePrefix = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.\-]*://`)
 
 func (u *URI) Fetch(ctx context.Context, source string) (io.ReadCloser, error) {
+	// URI schemes are case-insensitive (RFC 3986); normalize only the
+	// scheme part so HTTPS:// and FILE:/// route like their lowercase
+	// forms. The rest of the source keeps its original case.
+	normalized := source
+	if loc := schemePrefix.FindStringIndex(source); loc != nil {
+		normalized = strings.ToLower(source[:loc[1]]) + source[loc[1]:]
+	}
 	switch {
-	case strings.HasPrefix(source, "http://"), strings.HasPrefix(source, "https://"):
-		return (&HTTP{Client: u.Client}).Fetch(ctx, source)
-	case strings.HasPrefix(source, "file://"):
-		path, err := url.PathUnescape(strings.TrimPrefix(source, "file://"))
+	case strings.HasPrefix(normalized, "http://"), strings.HasPrefix(normalized, "https://"):
+		return (&HTTP{Client: u.Client}).Fetch(ctx, normalized)
+	case strings.HasPrefix(normalized, "file://"):
+		path, err := url.PathUnescape(strings.TrimPrefix(normalized, "file://"))
 		if err != nil {
 			return nil, fmt.Errorf("invalid file URI %q: %w", source, err)
 		}
