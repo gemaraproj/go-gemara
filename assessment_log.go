@@ -265,6 +265,7 @@ func (a *AssessmentLog) Run(targetData interface{}) Result {
 	a.Result = NotRun
 	a.StepsExecuted = 0
 	a.Evidence = nil
+	a.End = ""
 
 	a.Start = Datetime(time.Now().Format(time.RFC3339))
 	err := a.precheck()
