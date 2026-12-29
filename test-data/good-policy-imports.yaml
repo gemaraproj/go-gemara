@@ -1,0 +1,106 @@
+title: Cloud Storage Policy
+metadata:
+  id: ORG-CLOUD-STORAGE
+  type: Policy
+  gemara-version: "1.5.0"
+  version: 1.2.0
+  date: "2026-11-02T00:00:00Z"
+  description: |
+    Adopts the FINOS Cloud Control Catalog and the FINOS AI governance
+    framework for cloud object storage, with organization constraints.
+  author:
+    id: platform-security
+    name: Platform Security
+    type: Human
+  mapping-references:
+    - id: ORG-BASELINE
+      title: Organization Security Baseline Policy
+      version: 3.0.0
+      url: https://example.org/policies/baseline.yaml
+    - id: FINOS-CCC
+      title: FINOS Cloud Control Catalog
+      version: "2025.10"
+      url: https://example.org/catalogs/ccc.yaml
+    - id: FINOS-AIR
+      title: AI Governance Framework
+      version: 0.1.0
+      url: https://example.org/guidance/air.yaml
+contacts:
+  responsible:
+    - name: Storage Platform Team
+      email: storage-platform@example.org
+    - name: Platform Security
+      email: platform-security@example.org
+  accountable:
+    - name: Chief Information Security Officer
+      email: ciso@example.org
+  consulted:
+    - name: Platform Security
+      email: platform-security@example.org
+  informed:
+    - name: Engineering Managers
+scope:
+  in:
+    technologies:
+      - Object Storage
+    geopolitical:
+      - European Union
+  out:
+    technologies:
+      - Archival Tape Storage
+imports:
+  policies:
+    - reference-id: ORG-BASELINE
+      remarks: Every control in the baseline also applies to cloud storage.
+  catalogs:
+    - reference-id: FINOS-CCC
+      exclusions:
+        - CCC.C10
+      constraints:
+        - id: CST-ENC-01
+          target-id: CCC.C01
+          text: Keys used for encryption at rest are rotated at least every 90 days.
+        - id: CST-LOG-01
+          target-id: CCC.C08
+          text: Access logs are retained for at least 400 days.
+      assessment-requirement-modifications:
+        - id: MOD-01
+          target-id: CCC.C01.TR01
+          modification-type: Modify
+          modification-rationale: The organization requires TLS 1.3 for all storage endpoints.
+          text: |
+            When a port is exposed for non-SSH network traffic, all traffic
+            MUST include a TLS handshake AND be encrypted using TLS 1.3.
+          recommendation: Disable TLS 1.2 on storage endpoints.
+        - id: MOD-02
+          target-id: CCC.C06.TR01
+          modification-type: Add
+          modification-rationale: Regional restrictions apply to backups too.
+          text: Backups MUST follow the same region restrictions as the primary copy.
+          applicability:
+            - tlp_amber
+            - tlp_red
+        - id: MOD-03
+          target-id: CCC.C09.TR03
+          modification-type: Remove
+          modification-rationale: Object storage in scope has no tamper-proof log store yet; tracked as an accepted risk.
+        - id: MOD-04
+          target-id: CCC.C08.TR02
+          modification-type: Replace
+          modification-rationale: Replication is verified by the platform team instead of by the provider.
+          text: Replication status MUST be checked daily by the platform team.
+  guidance:
+    - reference-id: FINOS-AIR
+      exclusions:
+        - AIR-DET-015
+      constraints:
+        - id: CST-AI-01
+          target-id: AIR-PREV-005
+          text: Model access for storage automation is reviewed every quarter.
+adherence:
+  evaluation-methods:
+    - id: automated-scan
+      type: Behavioral
+      mode: Automated
+      required: true
+      description: Nightly configuration scan of storage accounts.

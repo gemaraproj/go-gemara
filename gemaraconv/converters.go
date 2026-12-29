@@ -68,3 +68,18 @@ func (c *GuidanceCatalogConverter) ToOSCAL(guidanceDocHref string, opts ...Gener
 func (c *GuidanceCatalogConverter) ToMarkdown(ctx context.Context, opts ...MarkdownOption) ([]byte, error) {
 	return GuidanceToMarkdown(ctx, c.guidance, opts...)
 }
+
+// PolicyConverter defines a converter for converting Policy.
+type PolicyConverter struct {
+	policy gemara.Policy
+}
+
+// Policy creates a new PolicyConverter struct.
+func Policy(policy gemara.Policy) *PolicyConverter {
+	return &PolicyConverter{policy: policy}
+}
+
+// ToOSCAL converts the Policy to an OSCAL Profile.
+func (c *PolicyConverter) ToOSCAL(opts ...GenerateOption) (oscal.Profile, error) {
+	return PolicyToOSCAL(c.policy, opts...)
+}
