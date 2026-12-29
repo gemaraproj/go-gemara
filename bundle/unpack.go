@@ -46,6 +46,10 @@ func Unpack(ctx context.Context, target oras.ReadOnlyTarget, ref string) (*Bundl
 		Etag:     manifestDesc.Digest.Hex(),
 	}
 
+	// Track the source with a flag, not by its name: a layer without a title
+	// annotation has an empty name and would otherwise let a second source
+	// replace the first without an error.
+	hasSource := false
 	for _, layerDesc := range ociManifest.Layers {
 		if layerDesc.MediaType != MediaTypeArtifact {
 			continue
@@ -66,10 +70,11 @@ func Unpack(ctx context.Context, target oras.ReadOnlyTarget, ref string) (*Bundl
 		case roleImport:
 			b.Imports = append(b.Imports, f)
 		default:
-			if b.Source.Name != "" {
+			if hasSource {
 				return nil, fmt.Errorf("bundle contains multiple source artifacts; expected exactly one — re-assemble the bundle from its original sources with a single source file and repack it")
 			}
 			b.Source = f
+			hasSource = true
 		}
 	}
 
