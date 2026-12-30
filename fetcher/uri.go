@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 )
 
@@ -17,7 +18,9 @@ import (
 //
 // Recognized forms:
 //   - http:// or https:// URLs are fetched via [HTTP].
-//   - file:// URIs are fetched via [File].
+//   - file:// URIs are fetched via [File]. file:///path and
+//     file://localhost/path are both accepted; on Windows, file:///C:/path
+//     opens C:/path.
 //   - Any other input without a scheme (absolute or relative local paths,
 //     including Windows drive paths) is treated as a local file path.
 //   - Inputs with any other <scheme>:// prefix return an unsupported-scheme error.
@@ -55,12 +58,28 @@ func (u *URI) Fetch(ctx context.Context, source string) (io.ReadCloser, error) {
 		if err != nil {
 			return nil, fmt.Errorf("invalid file URI %q: %w", source, err)
 		}
-		return (&File{}).Fetch(ctx, u.resolveLocal(path))
+		return (&File{}).Fetch(ctx, u.resolveLocal(fileURIPath(path)))
 	case schemePrefix.MatchString(source):
 		return nil, fmt.Errorf("unsupported URI scheme in %q", source)
 	default:
 		return (&File{}).Fetch(ctx, u.resolveLocal(source))
 	}
+}
+
+// windowsDrivePath matches the path part of file:///C:/... after the scheme.
+var windowsDrivePath = regexp.MustCompile(`^/[a-zA-Z]:[/\\]`)
+
+// fileURIPath turns what follows "file://" into a local path. It drops a
+// "localhost" authority (RFC 8089) and, on Windows, the slash before a drive
+// letter, so file:///C:/x and file://localhost/C:/x both open C:/x.
+func fileURIPath(path string) string {
+	if strings.HasPrefix(path, "localhost/") {
+		path = strings.TrimPrefix(path, "localhost")
+	}
+	if runtime.GOOS == "windows" && windowsDrivePath.MatchString(path) {
+		path = path[1:]
+	}
+	return path
 }
 
 // resolveLocal joins path with BasePath when the path is relative and
