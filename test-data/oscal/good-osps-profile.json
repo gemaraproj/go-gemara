@@ -1,0 +1,20 @@
+{
+  "profile": {
+    "uuid": "89ff5d94-f824-4b04-a271-cbe269e05394",
+    "metadata": {
+      "title": "OSPS access and documentation controls",
+      "last-modified": "2025-08-22T12:00:00Z",
+      "version": "1.0.0",
+      "oscal-version": "1.1.3"
+    },
+    "imports": [
+      {
+        "href": "catalog.json",
+        "include-controls": [
+          { "with-ids": ["OSPS-AC-01", "OSPS-DO-01"] }
+        ]
+      }
+    ],
+    "merge": { "as-is": true }
+  }
+}

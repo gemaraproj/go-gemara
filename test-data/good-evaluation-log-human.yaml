@@ -1,0 +1,55 @@
+metadata:
+  id: manual-review
+  type: EvaluationLog
+  gemara-version: v1.5.0
+  version: "1.0.0"
+  date: "2025-08-22T16:02:00Z"
+  description: Manual review of repository access and documentation
+  author:
+    id: alice
+    name: Alice
+    type: Human
+  mapping-references:
+    - id: osps
+      title: OpenSSF Open Source Project Security Baseline
+      version: "2025.1"
+      url: https://baseline.openssf.org
+result: Needs Review
+target:
+  id: pvtr
+  name: pvtr
+  type: Software
+evaluations:
+  - name: Access Control - MFA
+    result: Needs Review
+    message: The organization owner needs to confirm the inherited MFA policy.
+    control:
+      reference-id: osps
+      entry-id: OSPS-AC-01
+    assessment-logs:
+      - requirement:
+          reference-id: osps
+          entry-id: OSPS-AC-01.01
+        description: Review the MFA policy for repository maintainers.
+        result: Needs Review
+        message: The organization policy is pending confirmation.
+        applicability: [Maturity Level 1]
+        steps: [Review the inherited MFA policy]
+        steps-executed: 0
+        start: "2025-08-22T16:02:00Z"
+  - name: Documentation - User Guides
+    result: Not Applicable
+    message: User guides are outside the scope of this access review.
+    control:
+      reference-id: osps
+      entry-id: OSPS-DO-01
+    assessment-logs:
+      - requirement:
+          reference-id: osps
+          entry-id: OSPS-DO-01.01
+        description: Review the user guide.
+        result: Not Applicable
+        message: Documentation is out of scope.
+        applicability: [Maturity Level 2]
+        steps: [Check for a user guide]
+        steps-executed: 0

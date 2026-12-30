@@ -794,7 +794,7 @@ func TestEvaluationLogFixtureRoundTrip(t *testing.T) {
 	// Mapping references the fixture's evidence sources point back at.
 	require.Len(t, log.Metadata.MappingReferences, 2)
 	assert.Equal(t, MappingReference{Id: "osps", Title: "OpenSSF Open Source Project Security Baseline", Version: "2025.1", Url: "https://baseline.openssf.org"}, log.Metadata.MappingReferences[0])
-	assert.Equal(t, MappingReference{Id: "api", Title: "GitHub API", Url: "https://api.github.com"}, log.Metadata.MappingReferences[1])
+	assert.Equal(t, MappingReference{Id: "api", Title: "GitHub API", Version: "2022-11-28", Url: "https://api.github.com"}, log.Metadata.MappingReferences[1])
 
 	// The first evaluation's assessment carries the fixture's evidence blocks
 	// with sources, digests, and coordinates.

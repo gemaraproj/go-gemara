@@ -9,6 +9,12 @@ on:
     paths:
       - "gemaraconv/**"
       - "cmd/oscalexport/**"
+      - "test-data/good-evaluation-log*.yaml"
+      - "test-data/oscal/**"
+      - "test-data/good-osps.yml"
+      - "test-data/good-aigf.yaml"
+      - "Makefile"
+      - ".github/workflows/oscal-test.yml"
 
 jobs:
   OSCAL-Test:
@@ -34,18 +40,14 @@ jobs:
         uses: oscal-club/oscal-cli-action@6a8b6368885714e46fa1d4a65a6ce665902e08b7 # v2.1.0
         with:
           args: validate ./artifacts/catalog.json
-      - name: Validate OSCAL profile
-        uses: oscal-club/oscal-cli-action@6a8b6368885714e46fa1d4a65a6ce665902e08b7 # v2.1.0
-        with:
-          args: validate ./artifacts/profile.json
-      - name: Validate OSCAL guidance catalog
-        uses: oscal-club/oscal-cli-action@6a8b6368885714e46fa1d4a65a6ce665902e08b7 # v2.1.0
-        with:
-          args: validate ./artifacts/guidance.json
-      - name: Validate OSCAL assessment results
-        # TODO(oscal-ar): Enable full constraint validation once upstream
-        # oscal-cli constraints for assessment-results are verified against
-        # Gemara-generated documents. Structural validation still runs.
-        uses: oscal-club/oscal-cli-action@6a8b6368885714e46fa1d4a65a6ce665902e08b7 # v2.1.0
-        with:
-          args: validate --disable-constraint-validation ./artifacts/assessment-results.json
+      # The catalog step installs oscal-cli on PATH for subsequent steps.
+      - name: Validate guidance and assessment documents with constraints
+        working-directory: artifacts
+        shell: bash
+        run: |
+          for file in guidance.json profile.json \
+            good-osps-profile.json good-ssp.json good-assessment-plan.json \
+            assessment-results.json assessment-results-human.json assessment-results-software-assisted.json
+          do
+            oscal-cli validate "$file"
+          done
