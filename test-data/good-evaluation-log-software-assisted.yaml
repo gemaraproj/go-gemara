@@ -1,0 +1,57 @@
+metadata:
+  id: assisted-review
+  type: EvaluationLog
+  gemara-version: v1.5.0
+  version: "1.0.0"
+  date: "2025-08-22T16:02:00Z"
+  description: Assisted review of repository access and documentation
+  author:
+    id: assisted-reviewer
+    name: Assisted reviewer
+    type: Software Assisted
+  mapping-references:
+    - id: osps
+      title: OpenSSF Open Source Project Security Baseline
+      version: "2025.1"
+      url: https://baseline.openssf.org
+result: Unknown
+target:
+  id: pvtr
+  name: pvtr
+  type: Software
+evaluations:
+  - name: Access Control - MFA
+    result: Unknown
+    message: The organization policy could not be retrieved.
+    control:
+      reference-id: osps
+      entry-id: OSPS-AC-01
+    assessment-logs:
+      - requirement:
+          reference-id: osps
+          entry-id: OSPS-AC-01.01
+        description: Check the organization MFA setting.
+        result: Unknown
+        message: The organization API was unavailable.
+        applicability: [Maturity Level 1]
+        steps:
+          - github.com/revanite-io/pvtr-github-repo/evaluation_plans/osps/access_control.orgRequiresMFA
+        steps-executed: 1
+        start: "2025-08-22T16:02:00Z"
+        end: "2025-08-22T16:02:01Z"
+  - name: Documentation - User Guides
+    result: Not Run
+    message: The review stopped before the documentation check.
+    control:
+      reference-id: osps
+      entry-id: OSPS-DO-01
+    assessment-logs:
+      - requirement:
+          reference-id: osps
+          entry-id: OSPS-DO-01.01
+        description: Check the user guide.
+        result: Not Run
+        message: The review stopped before this check.
+        applicability: [Maturity Level 1]
+        steps: [Check for a user guide]
+        steps-executed: 0

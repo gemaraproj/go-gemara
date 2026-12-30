@@ -173,12 +173,18 @@ clean:
 	@echo " > Cleaning build artifacts"
 	@rm -rf $(BINDIR) $(COVERFILE) *.coverprofile
 
+OSCAL_EVAL_FLAGS := --catalog ./test-data/good-osps.yml --import-ap good-assessment-plan.json
+
+.PHONY: oscal-export
 oscal-export:
 	@echo "  >  Generating OSCAL testdata from Gemara artifacts..."
 	@mkdir -p artifacts
 	@go run ./cmd/oscalexport catalog ./test-data/good-osps.yml --output ./artifacts/catalog.json
 	@go run ./cmd/oscalexport guidance ./test-data/good-aigf.yaml --catalog-output ./artifacts/guidance.json --profile-output ./artifacts/profile.json
-	@go run ./cmd/oscalexport evaluation ./test-data/good-evaluation-log.yaml --output ./artifacts/assessment-results.json --catalog ./test-data/good-osps.yml
+	@cp ./test-data/oscal/good-*.json ./artifacts/
+	@go run ./cmd/oscalexport evaluation ./test-data/good-evaluation-log.yaml $(OSCAL_EVAL_FLAGS) --output ./artifacts/assessment-results.json
+	@go run ./cmd/oscalexport evaluation ./test-data/good-evaluation-log-human.yaml $(OSCAL_EVAL_FLAGS) --output ./artifacts/assessment-results-human.json
+	@go run ./cmd/oscalexport evaluation ./test-data/good-evaluation-log-software-assisted.yaml $(OSCAL_EVAL_FLAGS) --output ./artifacts/assessment-results-software-assisted.json
 
 help:
 	@echo "make targets:"

@@ -1,0 +1,15 @@
+{
+  "assessment-plan": {
+    "uuid": "a5571631-9b6d-4d52-86f9-716de8e97cbb",
+    "metadata": {
+      "title": "Repository access and documentation assessment",
+      "last-modified": "2025-08-22T12:00:00Z",
+      "version": "1.0.0",
+      "oscal-version": "1.1.3"
+    },
+    "import-ssp": { "href": "good-ssp.json" },
+    "reviewed-controls": {
+      "control-selections": [{ "include-all": {} }]
+    }
+  }
+}

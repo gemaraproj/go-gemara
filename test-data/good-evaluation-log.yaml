@@ -17,6 +17,7 @@ metadata:
       url: https://baseline.openssf.org
     - id: api
       title: GitHub API
+      version: "2022-11-28"
       url: https://api.github.com
 result: Failed
 target:
