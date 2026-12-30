@@ -8,8 +8,11 @@ import (
 	"io"
 	"net/url"
 	"path"
+	"path/filepath"
+	"strings"
 
 	"github.com/gemaraproj/go-gemara/internal/codec"
+	"github.com/gemaraproj/go-gemara/internal/source"
 )
 
 // TypeMeta is the minimal discriminator parsed from raw YAML/JSON to
@@ -57,29 +60,42 @@ type Fetcher interface {
 }
 
 // Load fetches and decodes a single artifact from the given source.
-// Format (YAML or JSON) is detected from the file extension.
+// Format (YAML or JSON) is detected from the filename or URL path.
+// Bare paths are literal, so # and % are ordinary filename characters.
 //
 // Unknown fields are ignored, letting artifacts written against a newer
 // Gemara schema decode into the types this version supports; the unknown
 // keys are dropped rather than preserved, so re-serializing writes only
 // the schema version this library is at.
-func Load[T any](ctx context.Context, f Fetcher, source string) (*T, error) {
-	u, err := url.Parse(source)
-	if err != nil {
-		return nil, fmt.Errorf("invalid source %q: %w", source, err)
+func Load[T any](ctx context.Context, f Fetcher, src string) (*T, error) {
+	var ext string
+	switch {
+	case !source.HasScheme(src):
+		ext = filepath.Ext(src)
+	case strings.HasPrefix(src, "file://"):
+		p, err := source.FilePath(src)
+		if err != nil {
+			return nil, err
+		}
+		ext = filepath.Ext(p)
+	default:
+		u, err := url.Parse(src)
+		if err != nil {
+			return nil, fmt.Errorf("invalid source %q: %w", src, err)
+		}
+		p := u.Path
+		if p == "" {
+			p = src
+		}
+		ext = path.Ext(p)
 	}
-	p := u.Path
-	if p == "" {
-		p = source
-	}
-	ext := path.Ext(p)
 	switch ext {
 	case ".yaml", ".yml", ".json":
 	default:
 		return nil, fmt.Errorf("unsupported file extension: %s", ext)
 	}
 
-	reader, err := f.Fetch(ctx, source)
+	reader, err := f.Fetch(ctx, src)
 	if err != nil {
 		return nil, err
 	}
